@@ -6,6 +6,13 @@ A governed, multi-model AI workspace for project management, AI workflows, indep
 - **Repository status:** Documentation scaffold; implementation not yet started.
 - **Repository:** `geniesol/genie-ai-command-centre`
 
+## Global project documents (repository root)
+
+1. [Project Proposal and Concept Note](PROJECT_PROPOSAL_AND_CONCEPT_NOTE.md) — purpose, business case, scope, users, use cases, operating model, costs, risks and success measures.
+2. [Developer Handoff and Implementation Blueprint](DEVELOPER_HANDOFF_AND_IMPLEMENTATION_BLUEPRINT.md) — granular component requirements, workflows, interfaces, data model, security, deployment, testing, operations and developer onboarding.
+
+These two root-level documents are the main entry point for a developer joining the project. The detailed architecture and policy documents under `docs/` provide the supporting specifications.
+
 ## Start here
 
 1. [Product requirements](docs/product/PRD.md)
