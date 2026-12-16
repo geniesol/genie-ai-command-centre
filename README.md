@@ -1,62 +1,61 @@
 # Genie AI Command Centre
 
-A security-controlled, multi-model AI workspace for project management, model routing, workflow orchestration, independent verification, development execution and cost governance.
+A governed, multi-model AI workspace for project management, AI workflows, independent verification, software-development execution and cost control.
 
-**Architecture baseline:** 2.0  
-**Status:** Documentation baseline; implementation not yet started.  
-**Repository:** `geniesol/genie-ai-command-centre`
-
-## Objectives
-
-- Centralise IICRS, Genie Learning and future project workspaces.
-- Connect approved AI providers through a controlled API gateway.
-- Preserve consumer subscriptions through supported native clients only.
-- Orchestrate multi-agent workflows with durable state.
-- Require evidence-based checks and authorised human approval for critical changes.
-- Isolate coding agents and untrusted execution.
-- Track API usage, fixed subscriptions, infrastructure and actual billing separately.
+- **Architecture baseline:** 2.0
+- **Repository status:** Documentation scaffold; implementation not yet started.
+- **Repository:** `geniesol/genie-ai-command-centre`
 
 ## Start here
 
 1. [Product requirements](docs/product/PRD.md)
 2. [System architecture](docs/architecture/SYSTEM_ARCHITECTURE.md)
-3. [Security and threat model](docs/security/THREAT_MODEL.md)
+3. [Architecture decisions](docs/architecture/DECISIONS.md)
 4. [Provider integration policy](docs/integrations/PROVIDER_INTEGRATION.md)
-5. [Data model](docs/data/DATA_MODEL.md)
-6. [Workflow and approval specification](docs/workflows/APPROVAL_WORKFLOW.md)
-7. [Development roadmap](docs/roadmap/ROADMAP.md)
-8. [Acceptance and release gates](docs/quality/ACCEPTANCE_CRITERIA.md)
+5. [Security threat model](docs/security/THREAT_MODEL.md)
+6. [Workflow and approval rules](docs/workflows/APPROVAL_WORKFLOW.md)
+7. [Logical data model](docs/data/DATA_MODEL.md)
+8. [Development roadmap](docs/roadmap/ROADMAP.md)
+9. [Initial backlog](docs/roadmap/BACKLOG.md)
+10. [Acceptance and release gates](docs/quality/ACCEPTANCE_CRITERIA.md)
+11. [Operations baseline](docs/operations/OPERATIONS.md)
+12. [Architecture diagram](docs/diagrams/ARCHITECTURE.mmd)
 
-## Initial technology baseline
+## Baseline technology
 
-| Area | Selection |
+| Concern | Selection |
 |---|---|
 | Web UI | Next.js + TypeScript |
 | Backend | Fastify + TypeScript |
-| Architecture | Modular monolith |
-| Agent workflows | LangGraph.js |
-| API model gateway | LiteLLM (isolated, restricted) |
+| Architecture | Modular monolith control plane |
+| AI workflows | LangGraph.js |
+| API model gateway | Restricted LiteLLM |
 | Native coding tools | Official supported Claude Code, Antigravity CLI/ACP and Codex interfaces |
 | External automation | n8n |
 | Database | PostgreSQL + Prisma |
-| Durable dispatch | AWS SQS |
-| Artifacts | Amazon S3 |
+| Durable dispatch | AWS SQS + dead-letter queue |
+| Artifact storage | Amazon S3 |
 | Identity | Amazon Cognito + MFA |
-| Secrets | AWS Secrets Manager + KMS |
+| Secrets/encryption | AWS Secrets Manager + KMS |
 | Runtime | AWS ECS Fargate |
 | CI/CD | GitHub Actions |
 | Observability | OpenTelemetry + CloudWatch |
 
-## Important boundaries
+## Non-negotiable boundaries
 
-- Subscription entitlements are not general-purpose APIs.
-- Never extract browser tokens, cookies or credentials.
-- API calls and subscription-client activity must be accounted separately.
-- AI approval is not proof of correctness; deterministic evidence is required.
-- Agents must not receive unrestricted production access.
-- No production change without required CI checks and authorised approval.
-- This repository currently contains design documents, not a working application.
+- Consumer AI subscriptions are not generic API entitlements.
+- Do not extract browser cookies, session tokens or OAuth credentials.
+- Use provider APIs for autonomous backend inference unless a supported subscription-client integration explicitly permits the intended use.
+- Keep native coding clients separate from the API gateway.
+- AI agreement is not proof of correctness; evidence and deterministic tests are required.
+- Agents receive least-privilege identities and isolated execution environments.
+- No critical production action without explicit approval.
+- API usage, fixed subscriptions, estimated costs and actual invoices must be reported separately.
+
+## Repository visibility
+
+The repository was observed as **public** during setup. Set it to **private** before adding confidential architecture, internal project documents, credential references or operational details.
 
 ## Delivery status
 
-See [ROADMAP.md](docs/roadmap/ROADMAP.md). All implementation status must be updated from actual merged code and test evidence, not estimates.
+This is a documentation baseline, not a working application. Implementation status must be updated from merged code and test evidence, not estimates. See the roadmap and acceptance criteria.
