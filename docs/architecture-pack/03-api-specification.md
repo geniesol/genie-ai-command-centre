@@ -799,6 +799,7 @@ stateDiagram-v2
     DECISION_PENDING --> APPROVED : human approval
     DECISION_PENDING --> REJECTED : human rejection
     DECISION_PENDING --> ESCALATED : escalate (arbitrator recommends)
+    DECISION_PENDING --> CANCELLED : cancel
     DECISION_PENDING --> DECISION_PENDING : approval expired (Case A)
     APPROVED --> REVIEW_PENDING : approval expired (Case B)
     APPROVED --> IMPLEMENTATION_PENDING : approval valid

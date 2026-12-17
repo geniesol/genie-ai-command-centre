@@ -31,7 +31,27 @@ Subtype exclusivity cannot be expressed purely in Prisma schema language and mus
 4. **Authorisation before privileged operations:** the tool broker and API must check that the referencing principal's `status` is `ACTIVE` (and, for service principals, `ServicePrincipal.status` is `ACTIVE`) before allowing privileged operations. Revoked/suspended identities are rejected at authorisation time.
 5. **Historical audit preservation:** audit events remain attributable to the original registered principal even if that principal is later revoked or suspended. Audit records are append-only and never deleted.
 
-Enforcement mechanism: a PostgreSQL deferred constraint trigger (or equivalent database-level check) should enforce rules 1–3 at the physical schema level, since Prisma schema language cannot express cross-table CHECK constraints. This trigger design is specified for Phase 1 implementation.
+### Enforcement mechanism — deferred constraint triggers
+
+Prisma schema language cannot express cross-table CHECK constraints (e.g. "if type = HUMAN then exactly one User row exists"). Subtype exclusivity is therefore enforced at the physical schema level with PostgreSQL deferred constraint triggers, validated at transaction commit time:
+
+**Tables requiring triggers:**
+- `principals` — type-to-subtype correspondence and immutability.
+- `users`, `service_principals`, `system_principals` — exactly-one-subtype-per-principal and no dual subtype.
+
+**Trigger logic (deferred, evaluated at COMMIT):**
+1. On INSERT/UPDATE of `principals.type`: reject if the new type does not match the existing subtype row (if any); reject if type is immutable (OLD.type IS NOT NULL AND OLD.type <> NEW.type).
+2. On INSERT/UPDATE/DELETE of `users`, `service_principals`, `system_principals`:
+   - Verify the referenced `principals.id` exists and its `type` matches the subtype table (users→HUMAN, service_principals→SERVICE, system_principals→SYSTEM).
+   - Verify exactly one row per principal id across the three subtype tables combined (no principal referenced by two subtype tables).
+   - On DELETE of a subtype row, allow only if no `AuditEvent` or `WorkflowEvent` references the principal (historical audit preservation), OR cascade-protect via RESTRICT.
+3. On INSERT/UPDATE of `audit_events` and `workflow_events`: verify `principal_id` references an existing `principals.id` and `principal_type` equals `principals.type` at event time.
+4. On UPDATE of `principals.type`: reject the update (immutable identity type).
+5. All checks run as DEFERRABLE INITIALLY DEFERRED triggers so multi-row transactions within a single unit of work are validated at COMMIT, not per-row.
+
+**Transaction validation:** A transaction is validated at COMMIT time. If any trigger raises an exception, the entire transaction is rolled back. This guarantees that a principal never exists without exactly one matching subtype, never has a dual subtype, never has a mismatched type, and never has its type changed after creation.
+
+Historical audit preservation: `audit_events` and `workflow_events` retain `principal_id` and `principal_type` forever (append-only, never deleted, never updated). Revocation or suspension of a `principals.status`, `users.status`, or `service_principals.status` does not delete or modify historical audit events; it only affects future authorisation decisions at the tool-broker/API layer.
 
 Referential integrity is enforced by Prisma relations (foreign keys). A human actor resolves to `Principal.type = HUMAN` → `User`; a machine actor resolves to `Principal.type = SERVICE` → `ServicePrincipal`; a system event resolves to `Principal.type = SYSTEM` → `SystemPrincipal`.
 

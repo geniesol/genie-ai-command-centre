@@ -95,6 +95,8 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] Expiry Case A (request expires before decision): request → revoked/invalid; task stays DECISION_PENDING; no implicit approval.
 - [ ] Expiry Case B (granted approval expires before execution): approval → revoked/invalid; task → REVIEW_PENDING; new review + new human approval required.
 - [ ] REJECTED/ESCALATED never lead to IMPLEMENTATION_PENDING.
+- [ ] Cancellation paths exist for all 15 non-terminal states (DRAFT, READY, QUEUED, RUNNING, REVIEW_PENDING, EVIDENCE_PENDING, DECISION_PENDING, APPROVED, REJECTED, ESCALATED, IMPLEMENTATION_PENDING, FAILED, TIMED_OUT, BUDGET_BLOCKED, PROVIDER_BLOCKED) in the Mermaid diagram.
+- [ ] No cancellation path exists from COMPLETE or CANCELLED.
 
 ### 8. Reliability and recovery
 

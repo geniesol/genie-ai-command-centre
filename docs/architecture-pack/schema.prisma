@@ -118,57 +118,57 @@ enum ServicePrincipalStatus {
 // ============================================================
 
 model Principal {
-  id          String          @id @default(uuid())
-  type        PrincipalType   @default(HUMAN)
-  status      PrincipalStatus @default(ACTIVE)
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  id        String          @id @default(uuid())
+  type      PrincipalType   @default(HUMAN)
+  status    PrincipalStatus @default(ACTIVE)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 
-  human       User?
-  service     ServicePrincipal?
-  system      SystemPrincipal?
+  human   User?
+  service ServicePrincipal?
+  system  SystemPrincipal?
 
   // Aggregate all audit events attributable to this principal.
-  auditEvents             AuditEvent[]         @relation("PrincipalAuditEvents")
-  workflowEvents          WorkflowEvent[]      @relation("PrincipalWorkflowEvents")
+  auditEvents    AuditEvent[]    @relation("PrincipalAuditEvents")
+  workflowEvents WorkflowEvent[] @relation("PrincipalWorkflowEvents")
 
   @@index([type])
   @@index([status])
 }
 
 model SystemPrincipal {
-  id              String   @id @default(uuid())
-  principalId     String   @unique // links to a registered SYSTEM principal
-  systemName      String   // e.g. "scheduler", "evidence-engine", "cron-worker"
-  purpose         String   // description of system responsibility
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id          String   @id @default(uuid())
+  principalId String   @unique // links to a registered SYSTEM principal
+  systemName  String // e.g. "scheduler", "evidence-engine", "cron-worker"
+  purpose     String // description of system responsibility
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
-  principal       Principal @relation(fields: [principalId], references: [id])
+  principal Principal @relation(fields: [principalId], references: [id])
 
   @@index([principalId])
   @@index([systemName])
 }
 
 model User {
-  id             String   @id @default(uuid())
-  principalId    String   @unique // links to a registered HUMAN principal
-  email          String   @unique
-  name           String?
-  status         String   @default("active") // active, revoked, suspended
-  mfaEnabled     Boolean  @default(false)
-  cognitoSub     String   @unique // Cognito-specific identity subject
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-  deletedAt      DateTime?
+  id          String    @id @default(uuid())
+  principalId String    @unique // links to a registered HUMAN principal
+  email       String    @unique
+  name        String?
+  status      String    @default("active") // active, revoked, suspended
+  mfaEnabled  Boolean   @default(false)
+  cognitoSub  String    @unique // Cognito-specific identity subject
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime?
 
-  principal      Principal @relation(fields: [principalId], references: [id])
+  principal Principal @relation(fields: [principalId], references: [id])
 
-  userRoles      UserRole[]       @relation("UserRoles")
+  userRoles      UserRole[]      @relation("UserRoles")
   projectMembers ProjectMember[]
-  tasks          Task[]           @relation("TaskCreator")
-  approvals      Approval[]       @relation("ApprovalApprover")
-  ownedProjects  Project[]        @relation("ProjectOwner")
+  tasks          Task[]          @relation("TaskCreator")
+  approvals      Approval[]      @relation("ApprovalApprover")
+  ownedProjects  Project[]       @relation("ProjectOwner")
 
   @@index([principalId])
   @@index([email])
@@ -178,20 +178,20 @@ model User {
 }
 
 model ServicePrincipal {
-  id                 String              @id @default(uuid())
-  principalId        String              @unique // links to a registered SERVICE principal
-  serviceName        String              // e.g. "secret-rotation-service", "langgraph-worker"
-  identityProvider   String              // e.g. "AWS IAM", "Cognito Service Account"
-  externalSubject    String?             // IAM role ARN or external subject identifier
-  environment        String              // e.g. "development", "staging", "production"
-  status             ServicePrincipalStatus @default(ACTIVE)
-  credentialRef      String?             // Secrets Manager reference, never the secret value
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  id               String                 @id @default(uuid())
+  principalId      String                 @unique // links to a registered SERVICE principal
+  serviceName      String // e.g. "secret-rotation-service", "langgraph-worker"
+  identityProvider String // e.g. "AWS IAM", "Cognito Service Account"
+  externalSubject  String? // IAM role ARN or external subject identifier
+  environment      String // e.g. "development", "staging", "production"
+  status           ServicePrincipalStatus @default(ACTIVE)
+  credentialRef    String? // Secrets Manager reference, never the secret value
+  createdAt        DateTime               @default(now())
+  updatedAt        DateTime               @updatedAt
 
-  principal          Principal         @relation(fields: [principalId], references: [id])
+  principal Principal @relation(fields: [principalId], references: [id])
 
-  assignments        AgentAssignment[] @relation("ServiceAgentAssignments")
+  assignments AgentAssignment[] @relation("ServiceAgentAssignments")
 
   @@index([principalId])
   @@index([serviceName])
@@ -204,27 +204,28 @@ model ServicePrincipal {
 // ============================================================
 
 model Role {
-  id          String   @id @default(uuid())
-  name        String   @unique
+  id          String  @id @default(uuid())
+  name        String  @unique
   description String?
   permissions Json?
 
-  userRoles    UserRole[] @relation("RoleUserRoles")
+  userRoles      UserRole[]      @relation("RoleUserRoles")
   projectMembers ProjectMember[] @relation("ProjectMemberRoles")
+
   @@index([name])
 }
 
 model UserRole {
-  id        String @id @default(uuid())
+  id        String   @id @default(uuid())
   userId    String
   roleId    String
   projectId String?
-  grantedAt DateTime  @default(now())
+  grantedAt DateTime @default(now())
   grantedBy String?
 
-  user     User     @relation("UserRoles", fields: [userId], references: [id])
-  role     Role     @relation("RoleUserRoles", fields: [roleId], references: [id])
-  project  Project? @relation("ProjectUserRoles", fields: [projectId], references: [id])
+  user    User     @relation("UserRoles", fields: [userId], references: [id])
+  role    Role     @relation("RoleUserRoles", fields: [roleId], references: [id])
+  project Project? @relation("ProjectUserRoles", fields: [projectId], references: [id])
 
   @@unique([userId, roleId, projectId])
   @@index([userId])
@@ -233,30 +234,30 @@ model UserRole {
 }
 
 model Project {
-  id                   String              @id @default(uuid())
-  name                 String
-  slug                 String              @unique
-  description          String?
-  ownerId              String
-  classification       DataClassification  @default(INTERNAL)
-  status               String              @default("active") // active, archived
-  timeZone             String              @default("UTC")
-  repositoryAllowlist  String[]
-  dataRetentionPolicy  Json?
-  budgetPolicy         Json?
-  createdAt            DateTime            @default(now())
-  updatedAt            DateTime            @updatedAt
-  archivedAt           DateTime?
-  deletedAt            DateTime?
+  id                  String             @id @default(uuid())
+  name                String
+  slug                String             @unique
+  description         String?
+  ownerId             String
+  classification      DataClassification @default(INTERNAL)
+  status              String             @default("active") // active, archived
+  timeZone            String             @default("UTC")
+  repositoryAllowlist String[]
+  dataRetentionPolicy Json?
+  budgetPolicy        Json?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  archivedAt          DateTime?
+  deletedAt           DateTime?
 
-  owner                User                @relation("ProjectOwner", fields: [ownerId], references: [id])
-  members              ProjectMember[]
-  userRoles            UserRole[]          @relation("ProjectUserRoles")
-  repositories         Repository[]
-  documents            ProjectDocument[]
-  tasks                Task[]
-  budgets              Budget[]
-  auditEvents          AuditEvent[]        @relation("PrincipalProjectAuditEvents")
+  owner        User              @relation("ProjectOwner", fields: [ownerId], references: [id])
+  members      ProjectMember[]
+  userRoles    UserRole[]        @relation("ProjectUserRoles")
+  repositories Repository[]
+  documents    ProjectDocument[]
+  tasks        Task[]
+  budgets      Budget[]
+  auditEvents  AuditEvent[]      @relation("PrincipalProjectAuditEvents")
 
   @@index([slug])
   @@index([ownerId])
@@ -284,16 +285,16 @@ model ProjectMember {
 }
 
 model Repository {
-  id             String   @id @default(uuid())
-  projectId      String
-  externalId     String
-  fullName       String
-  provider       String   @default("github")
-  allowlistedOps Json?
-  status         String   @default("active")
-  installedAt    DateTime?
+  id               String    @id @default(uuid())
+  projectId        String
+  externalId       String
+  fullName         String
+  provider         String    @default("github")
+  allowlistedOps   Json?
+  status           String    @default("active")
+  installedAt      DateTime?
   webhookSecretRef String?
-  createdAt      DateTime @default(now())
+  createdAt        DateTime  @default(now())
 
   project Project @relation(fields: [projectId], references: [id])
 
@@ -302,19 +303,19 @@ model Repository {
 }
 
 model ProjectDocument {
-  id             String              @id @default(uuid())
+  id             String             @id @default(uuid())
   projectId      String
-  objectKey      String              // S3 key
-  version        Int                 @default(1)
-  contentHash    String              // SHA-256
+  objectKey      String // S3 key
+  version        Int                @default(1)
+  contentHash    String // SHA-256
   classification DataClassification
   fileName       String
   contentType    String?
   sizeBytes      Int?
-  scanned        Boolean             @default(false) // malware scan gate
-  scanStatus     String?             // pending, passed, failed
-  createdAt      DateTime            @default(now())
-  updatedAt      DateTime            @updatedAt
+  scanned        Boolean            @default(false) // malware scan gate
+  scanStatus     String? // pending, passed, failed
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
   deletedAt      DateTime?
 
   project Project @relation(fields: [projectId], references: [id])
@@ -329,7 +330,7 @@ model ProjectDocument {
 // ============================================================
 
 model Task {
-  id                 String   @id @default(uuid())
+  id                 String             @id @default(uuid())
   projectId          String
   creatorId          String
   title              String
@@ -338,22 +339,22 @@ model Task {
   scope              String?
   constraints        String?
   acceptanceCriteria Json?
-  riskClass          RiskClass @default(MEDIUM)
+  riskClass          RiskClass          @default(MEDIUM)
   dataClassification DataClassification @default(INTERNAL)
   preferredModelId   String?
   budget             Decimal?
-  budgetCurrency     String     @default("INR")
+  budgetCurrency     String             @default("INR")
   deadline           DateTime?
   linkedRepositoryId String?
   linkedArtifactId   String?
-  idempotencyKey     String     @unique // client-supplied idempotency key
-  state              TaskState  @default(DRAFT)
+  idempotencyKey     String             @unique // client-supplied idempotency key
+  state              TaskState          @default(DRAFT)
   lastExecutedAt     DateTime?
-  createdAt          DateTime   @default(now())
-  updatedAt          DateTime   @updatedAt
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  project   Project   @relation(fields: [projectId], references: [id])
-  creator   User      @relation("TaskCreator", fields: [creatorId], references: [id])
+  project   Project               @relation(fields: [projectId], references: [id])
+  creator   User                  @relation("TaskCreator", fields: [creatorId], references: [id])
   criteria  AcceptanceCriterion[]
   workflow  WorkflowRun?
   artifacts Artifact[]
@@ -372,12 +373,12 @@ model Task {
 }
 
 model AcceptanceCriterion {
-  id             String   @id @default(uuid())
-  taskId         String
-  requirement    String
+  id                 String  @id @default(uuid())
+  taskId             String
+  requirement        String
   verificationMethod String
-  mandatory      Boolean  @default(true)
-  sortOrder      Int      @default(0)
+  mandatory          Boolean @default(true)
+  sortOrder          Int     @default(0)
 
   task Task @relation(fields: [taskId], references: [id])
 
@@ -385,19 +386,19 @@ model AcceptanceCriterion {
 }
 
 model WorkflowRun {
-  id             String   @id @default(uuid())
-  taskId         String   @unique
-  graphVersion   String
-  state          String
-  checkpointRef  String?
-  correlationId  String   @unique
-  startedAt      DateTime?
-  completedAt    DateTime?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String    @id @default(uuid())
+  taskId        String    @unique
+  graphVersion  String
+  state         String
+  checkpointRef String?
+  correlationId String    @unique
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 
-  task      Task     @relation(fields: [taskId], references: [id])
-  events    WorkflowEvent[]
+  task        Task              @relation(fields: [taskId], references: [id])
+  events      WorkflowEvent[]
   assignments AgentAssignment[]
 
   @@index([taskId])
@@ -405,19 +406,19 @@ model WorkflowRun {
 }
 
 model WorkflowEvent {
-  id        String   @id @default(uuid())
-  runId     String
-  eventType String
-  principalId String   // mandatory registered principal reference for attributable actions
-  principalType String  // Immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
-  target    String?
-  outcome   String
-  evidenceRef String?
-  timestamp DateTime @default(now())
+  id            String   @id @default(uuid())
+  runId         String
+  eventType     String
+  principalId   String // mandatory registered principal reference for attributable actions
+  principalType String // Immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
+  target        String?
+  outcome       String
+  evidenceRef   String?
+  timestamp     DateTime @default(now())
   correlationId String
 
-  run      WorkflowRun @relation(fields: [runId], references: [id])
-  principal Principal @relation("PrincipalWorkflowEvents", fields: [principalId], references: [id])
+  run       WorkflowRun @relation(fields: [runId], references: [id])
+  principal Principal   @relation("PrincipalWorkflowEvents", fields: [principalId], references: [id])
 
   @@index([runId])
   @@index([timestamp])
@@ -426,15 +427,15 @@ model WorkflowEvent {
 }
 
 model AgentAssignment {
-  id         String   @id @default(uuid())
-  runId      String
-  servicePrincipalId String   // registered machine identity (references ServicePrincipal.id)
-  role       String
-  adapter    String
-  permissions Json?
-  createdAt  DateTime @default(now())
+  id                 String   @id @default(uuid())
+  runId              String
+  servicePrincipalId String // registered machine identity (references ServicePrincipal.id)
+  role               String
+  adapter            String
+  permissions        Json?
+  createdAt          DateTime @default(now())
 
-  run      WorkflowRun   @relation(fields: [runId], references: [id])
+  run      WorkflowRun      @relation(fields: [runId], references: [id])
   service  ServicePrincipal @relation("ServiceAgentAssignments", fields: [servicePrincipalId], references: [id])
   sessions AgentSession[]
 
@@ -443,14 +444,14 @@ model AgentAssignment {
 }
 
 model AgentSession {
-  id        String   @id @default(uuid())
+  id           String    @id @default(uuid())
   assignmentId String
-  startedAt DateTime
-  endedAt   DateTime?
-  status    String
-  logsRef   String?
+  startedAt    DateTime
+  endedAt      DateTime?
+  status       String
+  logsRef      String?
 
-  assignment AgentAssignment @relation(fields: [assignmentId], references: [id])
+  assignment  AgentAssignment  @relation(fields: [assignmentId], references: [id])
   invocations ToolInvocation[]
 
   @@index([assignmentId])
@@ -461,23 +462,23 @@ model AgentSession {
 // ============================================================
 
 model Provider {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  connectionType ConnectionType @default(API)
-  status      String   @default("active")
-  credentialRef String   // Secrets Manager reference
-  rateLimit   Int?
-  concurrencyLimit Int?
-  timeoutMs   Int?
-  retryPolicy Json?
-  spendLimit  Decimal?
-  spendCurrency String @default("INR")
-  dataEligibility Json?
-  termsReviewDate DateTime?
-  documentationUrl String?
+  id                String         @id @default(uuid())
+  name              String         @unique
+  connectionType    ConnectionType @default(API)
+  status            String         @default("active")
+  credentialRef     String // Secrets Manager reference
+  rateLimit         Int?
+  concurrencyLimit  Int?
+  timeoutMs         Int?
+  retryPolicy       Json?
+  spendLimit        Decimal?
+  spendCurrency     String         @default("INR")
+  dataEligibility   Json?
+  termsReviewDate   DateTime?
+  documentationUrl  String?
   healthCheckResult Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   models       Model[]
   connections  ProviderConnection[]
@@ -489,28 +490,28 @@ model Provider {
 }
 
 model Model {
-  id             String   @id @default(uuid())
-  providerId     String
-  modelIdentifier String
-  modelVersion   String?
-  alias          String   @unique
-  capabilities   Json?
-  contextWindow  Int?
-  inputPrice     Decimal?
-  outputPrice    Decimal?
-  priceCurrency  String @default("INR")
-  priceEffectiveDate DateTime?
-  priceSource    String?
-  toolCalling    Boolean @default(false)
-  structuredOutput Boolean @default(false)
-  vision         Boolean @default(false)
-  availability   String @default("available")
-  deprecated     Boolean @default(false)
+  id                         String    @id @default(uuid())
+  providerId                 String
+  modelIdentifier            String
+  modelVersion               String?
+  alias                      String    @unique
+  capabilities               Json?
+  contextWindow              Int?
+  inputPrice                 Decimal?
+  outputPrice                Decimal?
+  priceCurrency              String    @default("INR")
+  priceEffectiveDate         DateTime?
+  priceSource                String?
+  toolCalling                Boolean   @default(false)
+  structuredOutput           Boolean   @default(false)
+  vision                     Boolean   @default(false)
+  availability               String    @default("available")
+  deprecated                 Boolean   @default(false)
   dataClassificationEligible Json?
-  benchmarkScores Json?
-  status         String @default("active")
+  benchmarkScores            Json?
+  status                     String    @default("active")
 
-  provider Provider @relation(fields: [providerId], references: [id])
+  provider     Provider      @relation(fields: [providerId], references: [id])
   usageRecords UsageRecord[]
 
   @@index([providerId])
@@ -520,20 +521,20 @@ model Model {
 }
 
 model ProviderConnection {
-  id             String   @id @default(uuid())
-  providerId     String
-  accountOwner   String
-  connectionMethod String
-  clientVersion  String?
-  authStatus     String @default("pending")
-  termsReviewDate DateTime?
-  usageTelemetrySupported Boolean @default(false)
-  renewalDate    DateTime?
-  monthlyFixedCharge Decimal?
-  monthlyFixedCurrency String @default("INR")
-  revocationProcedure String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id                      String    @id @default(uuid())
+  providerId              String
+  accountOwner            String
+  connectionMethod        String
+  clientVersion           String?
+  authStatus              String    @default("pending")
+  termsReviewDate         DateTime?
+  usageTelemetrySupported Boolean   @default(false)
+  renewalDate             DateTime?
+  monthlyFixedCharge      Decimal?
+  monthlyFixedCurrency    String    @default("INR")
+  revocationProcedure     String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
   provider Provider @relation(fields: [providerId], references: [id])
 
@@ -545,20 +546,20 @@ model ProviderConnection {
 // ============================================================
 
 model Artifact {
-  id          String   @id @default(uuid())
-  taskId      String
-  type        ArtifactType
+  id               String             @id @default(uuid())
+  taskId           String
+  type             ArtifactType
   currentVersionId String? // logical pointer to latest ArtifactVersion
-  contentHash String
-  classification DataClassification
-  status      String @default("draft")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  contentHash      String
+  classification   DataClassification
+  status           String             @default("draft")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
 
-  task     Task          @relation(fields: [taskId], references: [id])
-  versions ArtifactVersion[] @relation("ArtifactVersions")
-  reviews  Review[]
-  testRuns TestRun[]
+  task      Task              @relation(fields: [taskId], references: [id])
+  versions  ArtifactVersion[] @relation("ArtifactVersions")
+  reviews   Review[]
+  testRuns  TestRun[]
   approvals Approval[]
 
   @@index([taskId])
@@ -579,10 +580,10 @@ model ArtifactVersion {
   isCurrent      Boolean  @default(false)
   supersededById String? // logical pointer to version that superseded this one
 
-  artifact Artifact @relation("ArtifactVersions", fields: [artifactId], references: [id])
-  reviews  Review[]      @relation("ReviewArtifactVersion")
-  testRuns TestRun[]     @relation("TestRunArtifactVersion")
-  approvals Approval[]   @relation("ApprovalArtifactVersion")
+  artifact  Artifact   @relation("ArtifactVersions", fields: [artifactId], references: [id])
+  reviews   Review[]   @relation("ReviewArtifactVersion")
+  testRuns  TestRun[]  @relation("TestRunArtifactVersion")
+  approvals Approval[] @relation("ApprovalArtifactVersion")
 
   @@unique([artifactId, version])
   @@index([artifactId])
@@ -591,23 +592,23 @@ model ArtifactVersion {
 }
 
 model Review {
-  id             String   @id @default(uuid())
-  taskId         String
-  artifactId     String
-  artifactVersionId String
-  reviewerId     String   // independent checker identity (may be non-human service principal)
-  reviewerModel  String?
+  id                    String        @id @default(uuid())
+  taskId                String
+  artifactId            String
+  artifactVersionId     String
+  reviewerId            String // independent checker identity (may be non-human service principal)
+  reviewerModel         String?
   reviewerPromptVersion String?
-  verdict        ReviewVerdict
-  findingsRef    String
-  policyVersion  String
-  evidenceAdequate Boolean
-  createdAt      DateTime @default(now())
+  verdict               ReviewVerdict
+  findingsRef           String
+  policyVersion         String
+  evidenceAdequate      Boolean
+  createdAt             DateTime      @default(now())
 
-  task         Task          @relation(fields: [taskId], references: [id])
-  artifact     Artifact      @relation(fields: [artifactId], references: [id])
+  task            Task            @relation(fields: [taskId], references: [id])
+  artifact        Artifact        @relation(fields: [artifactId], references: [id])
   artifactVersion ArtifactVersion @relation("ReviewArtifactVersion", fields: [artifactVersionId], references: [id])
-  findings     ReviewFinding[]
+  findings        ReviewFinding[]
 
   @@index([taskId])
   @@index([artifactId])
@@ -617,7 +618,7 @@ model Review {
 }
 
 model ReviewFinding {
-  id          String   @id @default(uuid())
+  id          String @id @default(uuid())
   reviewId    String
   category    String
   severity    String
@@ -631,19 +632,19 @@ model ReviewFinding {
 }
 
 model TestRun {
-  id               String   @id @default(uuid())
-  taskId           String
-  artifactId       String
+  id                String    @id @default(uuid())
+  taskId            String
+  artifactId        String
   artifactVersionId String
-  suite            String
-  result           String
-  evidenceRef      String
-  startedAt        DateTime?
-  completedAt      DateTime?
-  createdAt        DateTime @default(now())
+  suite             String
+  result            String
+  evidenceRef       String
+  startedAt         DateTime?
+  completedAt       DateTime?
+  createdAt         DateTime  @default(now())
 
-  task         Task           @relation(fields: [taskId], references: [id])
-  artifact     Artifact       @relation(fields: [artifactId], references: [id])
+  task            Task            @relation(fields: [taskId], references: [id])
+  artifact        Artifact        @relation(fields: [artifactId], references: [id])
   artifactVersion ArtifactVersion @relation("TestRunArtifactVersion", fields: [artifactVersionId], references: [id])
 
   @@index([taskId])
@@ -657,27 +658,27 @@ model TestRun {
 // ============================================================
 
 model Approval {
-  id             String   @id @default(uuid())
-  taskId         String
-  artifactId     String
+  id                String           @id @default(uuid())
+  taskId            String
+  artifactId        String
   artifactVersionId String
-  artifactHash   String   // exact hash bound to approval
-  action         String   // approve, release, deploy
-  target         String   // repository/environment/target
-  scope          String?
-  riskClass      RiskClass
-  approverId     String   // registered human principal (Owner/Administrator)
-  decision       ApprovalDecision @default(PENDING)
-  comment        String?
-  expiresAt      DateTime
-  policyVersion  String
-  decidedAt      DateTime?
-  createdAt      DateTime @default(now())
+  artifactHash      String // exact hash bound to approval
+  action            String // approve, release, deploy
+  target            String // repository/environment/target
+  scope             String?
+  riskClass         RiskClass
+  approverId        String // registered human principal (Owner/Administrator)
+  decision          ApprovalDecision @default(PENDING)
+  comment           String?
+  expiresAt         DateTime
+  policyVersion     String
+  decidedAt         DateTime?
+  createdAt         DateTime         @default(now())
 
-  task       Task          @relation(fields: [taskId], references: [id])
-  artifact   Artifact      @relation(fields: [artifactId], references: [id])
+  task            Task            @relation(fields: [taskId], references: [id])
+  artifact        Artifact        @relation(fields: [artifactId], references: [id])
   artifactVersion ArtifactVersion @relation("ApprovalArtifactVersion", fields: [artifactVersionId], references: [id])
-  approver   User          @relation("ApprovalApprover", fields: [approverId], references: [id])
+  approver        User            @relation("ApprovalApprover", fields: [approverId], references: [id])
 
   @@index([taskId])
   @@index([artifactId])
@@ -692,25 +693,25 @@ model Approval {
 // ============================================================
 
 model UsageRecord {
-  id           String   @id @default(uuid())
-  taskId       String?
-  projectId    String?
-  providerId   String?
-  modelId      String?
-  workflowId   String?
-  agentId      String?
-  inputTokens  Int?
-  outputTokens Int?
-  cachedTokens Int?
+  id                   String   @id @default(uuid())
+  taskId               String?
+  projectId            String?
+  providerId           String?
+  modelId              String?
+  workflowId           String?
+  agentId              String?
+  inputTokens          Int?
+  outputTokens         Int?
+  cachedTokens         Int?
   providerReportedCost Decimal?
-  estimatedCost Decimal?
-  currency     String @default("INR")
-  reconciliationStatus String @default("unreconciled")
-  recordedAt   DateTime @default(now())
+  estimatedCost        Decimal?
+  currency             String   @default("INR")
+  reconciliationStatus String   @default("unreconciled")
+  recordedAt           DateTime @default(now())
 
-  task    Task?     @relation(fields: [taskId], references: [id])
+  task     Task?     @relation(fields: [taskId], references: [id])
   provider Provider? @relation(fields: [providerId], references: [id])
-  model   Model?    @relation(fields: [modelId], references: [id])
+  model    Model?    @relation(fields: [modelId], references: [id])
 
   @@index([taskId])
   @@index([projectId])
@@ -721,32 +722,32 @@ model UsageRecord {
 }
 
 model BillingRecord {
-  id               String   @id @default(uuid())
-  provider         String
-  invoiceReference String?
-  amount           Decimal
-  currency         String @default("INR")
+  id                 String   @id @default(uuid())
+  provider           String
+  invoiceReference   String?
+  amount             Decimal
+  currency           String   @default("INR")
   billingPeriodStart DateTime
   billingPeriodEnd   DateTime
-  receivedAt       DateTime @default(now())
-  status           String @default("received")
+  receivedAt         DateTime @default(now())
+  status             String   @default("received")
 
   @@index([provider])
   @@index([receivedAt])
 }
 
 model Budget {
-  id          String   @id @default(uuid())
-  projectId   String?
-  providerId  String?
-  scope       String
-  limit       Decimal
-  currency    String @default("INR")
-  period      String
-  status      String @default("active")
+  id         String  @id @default(uuid())
+  projectId  String?
+  providerId String?
+  scope      String
+  limit      Decimal
+  currency   String  @default("INR")
+  period     String
+  status     String  @default("active")
 
-  project   Project?   @relation(fields: [projectId], references: [id])
-  provider  Provider?  @relation(fields: [providerId], references: [id])
+  project      Project?            @relation(fields: [projectId], references: [id])
+  provider     Provider?           @relation(fields: [providerId], references: [id])
   reservations BudgetReservation[]
 
   @@index([projectId])
@@ -756,12 +757,12 @@ model Budget {
 }
 
 model BudgetReservation {
-  id        String   @id @default(uuid())
-  budgetId  String
-  taskId    String?
-  reserved  Decimal
-  currency  String @default("INR")
-  createdAt DateTime @default(now())
+  id         String    @id @default(uuid())
+  budgetId   String
+  taskId     String?
+  reserved   Decimal
+  currency   String    @default("INR")
+  createdAt  DateTime  @default(now())
   releasedAt DateTime?
 
   budget Budget @relation(fields: [budgetId], references: [id])
@@ -775,26 +776,27 @@ model BudgetReservation {
 // ============================================================
 
 model AuditEvent {
-  id          String   @id @default(uuid())
-  projectId   String?
-  principalId String   // mandatory registered principal reference
-  actorType   String   // HUMAN, SERVICE, SYSTEM
-  eventType   String   // task_created, model_selected, provider_call, tool_invocation, artifact_created, review, approval, pr_created, deployment, ...
-  target      String?
+  id            String        @id @default(uuid())
+  projectId     String?
+  principalId   String // mandatory registered principal reference
+  principalType PrincipalType // immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
+  eventType     String // task_created, model_selected, provider_call, tool_invocation, artifact_created, review, approval, pr_created, deployment, ...
+  target        String?
   correlationId String
-  timestamp   DateTime @default(now())
-  outcome     String   // success, failure, skipped
-  evidenceRef String?  // S3 key or DB reference
+  timestamp     DateTime      @default(now())
+  outcome       String // success, failure, skipped
+  evidenceRef   String? // S3 key or DB reference
 
   principal Principal @relation("PrincipalAuditEvents", fields: [principalId], references: [id])
   project   Project?  @relation("PrincipalProjectAuditEvents", fields: [projectId], references: [id])
+  // Audit events are append-only: no updatedAt, no deletes
 
   @@index([projectId])
   @@index([principalId])
+  @@index([principalType])
   @@index([timestamp])
   @@index([eventType])
   @@index([correlationId])
-  // Audit events are append-only: no updatedAt, no deletes
 }
 
 // ============================================================
@@ -802,15 +804,15 @@ model AuditEvent {
 // ============================================================
 
 model ToolDefinition {
-  id          String   @id @default(uuid())
-  name        String   @unique
-  schemaVersion String
-  risk        String
+  id               String   @id @default(uuid())
+  name             String   @unique
+  schemaVersion    String
+  risk             String
   permissionPolicy Json?
-  allowlist   Json?
-  status      String @default("active")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  allowlist        Json?
+  status           String   @default("active")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   invocations ToolInvocation[]
 
@@ -820,17 +822,17 @@ model ToolDefinition {
 }
 
 model ToolInvocation {
-  id           String   @id @default(uuid())
-  sessionId    String
-  toolId       String
-  agentId      String   // agent identity (may be a service principal)
-  requestHash  String   // hash of validated arguments
-  resultRef    String?  // S3 key or DB reference
-  status       String   // permitted, denied, executed, failed
-  executedAt   DateTime @default(now())
+  id          String   @id @default(uuid())
+  sessionId   String
+  toolId      String
+  agentId     String // agent identity (may be a service principal)
+  requestHash String // hash of validated arguments
+  resultRef   String? // S3 key or DB reference
+  status      String // permitted, denied, executed, failed
+  executedAt  DateTime @default(now())
 
-  session AgentSession @relation(fields: [sessionId], references: [id])
-  tool   ToolDefinition @relation(fields: [toolId], references: [id])
+  session AgentSession   @relation(fields: [sessionId], references: [id])
+  tool    ToolDefinition @relation(fields: [toolId], references: [id])
 
   @@index([sessionId])
   @@index([toolId])
@@ -843,7 +845,7 @@ model ToolInvocation {
 // ============================================================
 
 model Notification {
-  id          String   @id @default(uuid())
+  id          String    @id @default(uuid())
   taskId      String?
   projectId   String?
   recipientId String
@@ -851,7 +853,7 @@ model Notification {
   template    String?
   status      String
   sentAt      DateTime?
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
 
   @@index([taskId])
   @@index([projectId])
@@ -860,15 +862,15 @@ model Notification {
 }
 
 model OutboxEvent {
-  id           String   @id @default(uuid())
+  id            String    @id @default(uuid())
   aggregateType String
-  aggregateId  String
-  eventType    String
-  payload      Json
-  status       String @default("pending")
-  publishedAt  DateTime?
-  attempts     Int      @default(0)
-  createdAt    DateTime @default(now())
+  aggregateId   String
+  eventType     String
+  payload       Json
+  status        String    @default("pending")
+  publishedAt   DateTime?
+  attempts      Int       @default(0)
+  createdAt     DateTime  @default(now())
 
   @@index([status])
   @@index([createdAt])
@@ -876,14 +878,14 @@ model OutboxEvent {
 }
 
 model SideEffectLedger {
-  id           String   @id @default(uuid())
-  idempotencyKey String   @unique
-  operation    String   // github_pr, deployment, notification, approval_decision, secret.read, secret.write
-  target       String
-  status       SideEffectStatus @default(PENDING)
-  resultRef    String?
-  createdAt    DateTime @default(now())
-  completedAt  DateTime?
+  id             String           @id @default(uuid())
+  idempotencyKey String           @unique
+  operation      String // github_pr, deployment, notification, approval_decision, secret.read, secret.write
+  target         String
+  status         SideEffectStatus @default(PENDING)
+  resultRef      String?
+  createdAt      DateTime         @default(now())
+  completedAt    DateTime?
 
   @@index([idempotencyKey])
   @@index([status])
