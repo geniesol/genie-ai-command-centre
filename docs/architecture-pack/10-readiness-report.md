@@ -27,10 +27,10 @@ The Phase 1 command requires explicit Architecture Pack approval in the reposito
 | `00-INDEX.md` | Pack index, source-of-truth hierarchy, review record |
 | `01-consistency-review.md` | 18 missing specs (M1–M18), 10 conflicts/ambiguities (C1–C10), readiness assessment |
 | `02-schema-design.md` | Database entity relationships + physical Prisma schema design (references canonical `schema.prisma`) |
-| `schema.prisma` | Canonical, machine-validatable Prisma schema (validated PASS with `prisma validate` 5.22.0) |
-| `03-api-specification.md` | Detailed `/api/v1` API contracts (OpenAPI-style) |
+| `schema.prisma` | Canonical, machine-validatable Prisma schema with first-class Principal/ServicePrincipal identity (validated PASS with `prisma validate` 5.22.0) |
+| `03-api-specification.md` | Detailed `/api/v1` API contracts (OpenAPI-style); Cognito access-token validation + session revocation corrected |
 | `04-module-boundaries.md` | Module boundaries, project folder structure, runtime services |
-| `05-agent-tool-permission-model.md` | Agent roles, tool broker validation, sandbox model, permission matrix |
+| `05-agent-tool-permission-model.md` | Agent roles, tool broker validation, sandbox model, permission matrix (secret.read/write complete) |
 | `06-provider-integration-contracts.md` | LiteLLM + native client adapter contracts, cost ledger model, revalidation |
 | `07-environment-definition.md` | Dev/staging/prod environment definition, IaC, env vars |
 | `08-test-strategy.md` | Test layers, negative tests, security suite, reliability tests, release blockers |
@@ -71,11 +71,11 @@ Minimum set required to safely authorise Phase 1: D1, D2, D4, D9, D13–D18. Dec
 
 | # | Status | Detail |
 |---|---|---|
-| M1 | PARTIAL | Schema designed and Prisma-validated; migration SQL not created |
+| M1 | PARTIAL | Schema designed with first-class Principal/ServicePrincipal identity and Prisma-validated; migration SQL not created |
 | M2 | PARTIAL | Detailed contract written; `openapi/openapi.yaml` not generated |
-| M3 | COMPLETE | Canonical permission matrix written |
+| M3 | COMPLETE | Canonical permission matrix written including `secret.read` and `secret.write` across human, agent, and service-principal matrices |
 | M4 | PARTIAL | Classification enum defined; retention/deletion behavior not detailed |
-| M5 | PARTIAL | `credentialRef` pattern defined; rotation/revocation flow not detailed |
+| M5 | PARTIAL | `credentialRef` pattern and Secret Rotation Service flow defined; rotation trigger/revocation flow partially detailed |
 | M6 | NOT ADDRESSED | Release blocker |
 | M7 | NOT ADDRESSED | Operational runbook incomplete |
 | M8 | PARTIAL | Register field template defined; not populated with dates/reviewers |
@@ -83,7 +83,7 @@ Minimum set required to safely authorise Phase 1: D1, D2, D4, D9, D13–D18. Dec
 | M10 | PARTIAL | Five ledgers defined; reconciliation procedure not detailed |
 | M11 | PARTIAL | Schema objects defined; checkpoint reconcile/side-effect procedure not detailed |
 | M12 | NOT ADDRESSED | GitHub App config missing |
-| M13 | PARTIAL | Access-token validation specified; pool/MFA config not detailed |
+| M13 | PARTIAL | Access-token validation and session revocation specified; pool/MFA config not detailed |
 | M14 | NOT ADDRESSED | Observability instrumentation missing |
 | M15 | PARTIAL | Environment definition written; IaC not written |
 | M16 | PARTIAL | Folder structure written; component boundaries not detailed |

@@ -41,13 +41,13 @@
 | Coding Agent | Executes GitHub PR changes | isolated runner (read/write scoped repo files) |
 | Release Assistant | Prepares release artifacts | PR creation (approval-gated), not deployment |
 
-### Authorised service principal (secret.read)
+### Authorised service principal (secret.read and secret.write)
 
 | Service principal | Purpose | Permitted operations | Approval required | Audit required | Credential lifecycle |
 |---|---|---|---|---|---|
-| Secret Rotation Service | Rotates provider credentials and secrets in AWS Secrets Manager | `secret.read` (to rotate), `secret.write` (to store rotated value) | Rotation-gated human approval (Owner/Administrator) | Every read/write recorded as `ToolInvocation` with `status` and `evidenceRef` | Credentials rotated on suspected exposure and on schedule; no long-lived service principal credentials stored in plaintext |
+| Secret Rotation Service | Rotates provider credentials and secrets in AWS Secrets Manager | `secret.read` (to read current value during rotation), `secret.write` (to store rotated value) | Rotation-gated human approval (Owner/Administrator) per rotation request | Every read/write recorded as `ToolInvocation` with `status`, `evidenceRef`, principalId and target | Credentials rotated on suspected exposure and on schedule; no long-lived service principal credentials stored in plaintext; secret values never logged or returned |
 
-The service principal is a distinct machine identity (dedicated IAM role or Cognito service-agent user), not a human role and not an agent role. It holds `secret.read` exclusively; no human role and no agent role holds `secret.read`. It is not granted `approval.decide`, `deployment.trigger`, or any project-scoped tool.
+The service principal is a distinct machine identity (registered in the `ServicePrincipal` table, linked to a `Principal`), not a human role and not an agent role. It holds `secret.read` and `secret.write` exclusively; no human role and no agent role holds either operation. It is not granted `approval.decide`, `deployment.trigger`, or any project-scoped tool. The Secret Rotation Service must never approve its own operation — rotation requires separate human approval. Secret values must not appear in logs, AI prompts, tool results, audit payloads or ordinary application database fields.
 
 ## Canonical tool list
 
@@ -73,6 +73,33 @@ Each tool below is evaluated against the permission matrix.
 | `deployment.trigger` | System | Critical | Yes — separate release approval | Yes |
 | `deployment.rollback` | System | Critical | Yes — separate release approval | Yes |
 | `secret.read` | System | Critical | Yes — rotation-gated | Yes (secrets) |
+| `secret.write` | System | Critical | Yes — rotation-gated | Yes (secrets) |
+
+## Dedicated service-principal permission matrix
+
+The following matrix applies only to registered service principals (e.g. Secret Rotation Service). It is separate from human roles and agent roles.
+
+| Tool | Secret Rotation Service | Other service principals |
+|---|---|---|
+| task.create | — | — |
+| task.update | — | — |
+| task.execute | — | — |
+| model.invoke | — | — |
+| artifact.create | — | — |
+| artifact.version.create | — | — |
+| artifact.publish | — | — |
+| review.create | — | — |
+| approval.request | — | — |
+| approval.decide | — | — |
+| github.branch.create | — | — |
+| github.pr.create | — | — |
+| github.pr.update | — | — |
+| sandbox.execute | — | — |
+| notification.send | — | — |
+| deployment.trigger | — | — |
+| deployment.rollback | — | — |
+| secret.read | ✓ (rotation-gated) | — |
+| secret.write | ✓ (rotation-gated) | — |
 
 ## Canonical permission matrix (human roles × tools)
 
@@ -122,16 +149,34 @@ Each tool below is evaluated against the permission matrix.
 | notification.send | — | — | — | — | — | — | — | — | — |
 | deployment.trigger | — | — | — | — | — | — | — | — | — |
 | deployment.rollback | — | — | — | — | — | — | — | — | — |
-| secret.read | — | — | — | — | — | — | — | — | — |
+| secret.read | — | — | — | — | — | — | — | — |
+| secret.write | — | — | — | — | — | — | — | — |
 
 **Notes on the agent matrix:**
 - `approval.decide` is not granted to any agent. Only human approvers (Owner/Administrator) may decide an approval. No agent may approve its own work or impersonate a human approver.
 - `approval.request` for agents is executed only by the workflow/system identity, never by a Maker or Checker acting as an agent.
 - `deployment.trigger`/`deployment.rollback` are not granted to any agent; they require separate human release approval.
 
-## Contradiction resolution (secret.read)
+## Contradiction resolution (secret.read and secret.write)
 
-Resolved: `secret.read` is **not a human tool** and is not granted to any human role or any agent role. It is held exclusively by the **Secret Rotation Service** principal (a distinct machine identity) under rotation-gated human approval. Both the human matrix and the agent matrix now show `secret.read` as `—` (not permitted), and the service principal definition above states its identity, permitted operations, approval requirement, audit requirement, and credential lifecycle. The matrices, API authorisation rules, and negative tests all agree: no human or agent can read secrets.
+Resolved: `secret.read` and `secret.write` are **not human tools** and are not granted to any human role or any agent role. Both operations are held exclusively by the **Secret Rotation Service** principal under rotation-gated human approval. Neither Owner nor Administrator may directly read or write secret values using ordinary application permissions. No general-purpose AI agent may receive direct secret access. Both the human matrix and the agent matrix now show `secret.read` and `secret.write` as `—` (not permitted), and the dedicated service-principal matrix above states the identity, permitted operations, approval requirement, audit requirement, and credential lifecycle. The matrices, API authorisation rules, and negative tests all agree: no human or agent can read or write secrets.
+
+### Secret rotation flow
+
+1. A rotation request is created for a target credential reference.
+2. The system identifies the target credential reference (Secrets Manager reference only — never the secret value).
+3. An authorised human (Owner/Administrator) approves the exact rotation operation.
+4. The execution broker validates the approval, service principal, target, scope and expiry.
+5. The Secret Rotation Service performs the operation through its restricted service identity.
+6. The result is validated; failure is not silently treated as success.
+7. The new secret is stored in AWS Secrets Manager.
+8. The old credential is revoked or retired according to the approved rotation procedure.
+9. Audit evidence is recorded (principalId, operation, target, outcome, evidenceRef).
+10. The system confirms completion without exposing the secret value.
+
+Rollback and recovery: if rotation fails partway, the previous credential remains valid and the failed rotation is recorded as `FAILED` in the SideEffectLedger with idempotency-key deduplication so retries do not duplicate the operation.
+
+## Tool broker validation checklist
 
 ## Tool broker validation checklist
 
@@ -166,6 +211,7 @@ Side-effect operations:
 - `notification.send` (email/webhook/in-app)
 - `approval.decide`
 - `artifact.publish` (immutable S3 write)
+- `secret.read`, `secret.write` (Secret Rotation Service only, rotation-gated)
 
 Each side effect carries an `Idempotency-Key` recorded in `SideEffectLedger`. Retries look up the key; if `status = delivered`, the broker returns the cached result without re-executing. Duplicate SQS delivery is deduplicated by the same key.
 
@@ -186,3 +232,9 @@ Each side effect carries an `Idempotency-Key` recorded in `SideEffectLedger`. Re
 13. Audit event generated for required actions → verified.
 14. Local-development authentication cannot run in production → verified.
 15. Cross-project data leakage in retrieval → project-scoped authorisation blocks.
+16. Owner attempts direct `secret.read` → denied (not a human tool).
+17. Administrator attempts direct `secret.write` → denied (not a human tool).
+18. General-purpose AI agent attempts `secret.read` → denied (no agent holds secret access).
+19. General-purpose AI agent attempts `secret.write` → denied (no agent holds secret access).
+20. Secret Rotation Service attempts `approval.decide` → denied (service principal cannot approve).
+21. Secret Rotation Service self-approves its own rotation → denied (must not approve its own operation).

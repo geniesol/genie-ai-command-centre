@@ -1,9 +1,28 @@
 # Database Entity Relationships and Physical Schema Design
 
 **Project:** Genie AI Command Centre (GACC)  
-**Status:** Draft — part of Phase 0 Architecture Pack (corrected v1.2)  
+**Status:** Draft — part of Phase 0 Architecture Pack (corrected v1.3)  
 **Database:** PostgreSQL (RDS), accessed via Prisma ORM  
 **System of record:** PostgreSQL per ADR-003; LangGraph checkpoints are an execution cache reconciled to PostgreSQL (resolves consistency review C1)
+
+## Canonical schema file
+
+The canonical, machine-validatable schema lives in `docs/architecture-pack/schema.prisma` (committed to this branch). That file includes its own `generator` and `datasource` declarations and is validated with `prisma validate`. The summary below documents the design principles, the principal identity model, and corrections; it is not a duplicate of the schema body.
+
+## Principal identity model (first-class, referential integrity)
+
+The schema replaces the previous `AuditEvent.actorId String?` optional reference to `User` with a **first-class principal registry** so every audit actor — human, machine service, or system — resolves to a registered principal with referential integrity:
+
+- **Principal** — registry of all actors (`id`, `type` ∈ {HUMAN, SERVICE, SYSTEM}, `status`, `createdAt`, `updatedAt`).
+- **User** — linked to one Principal via `principalId`; retains Cognito-specific fields (`cognitoSub`, `email`, `mfaEnabled`, etc.).
+- **ServicePrincipal** — linked to one Principal via `principalId`; represents a machine identity (`serviceName`, `identityProvider`, `externalSubject`/IAM role ARN, `environment`, `status`, `credentialRef`).
+- **AuditEvent** — mandatory `principalId` foreign key to `Principal` (not nullable), plus `actorType` (HUMAN/SERVICE/SYSTEM). No anonymous privileged actions.
+- **WorkflowEvent** — mandatory `principalId` foreign key to `Principal` for attributable actions.
+- **AgentAssignment** — `servicePrincipalId` foreign key to `ServicePrincipal`; agents are machine identities, not human users.
+
+Referential integrity is enforced by Prisma relations (foreign keys). A human actor resolves to `Principal.type = HUMAN` → `User`; a machine actor resolves to `Principal.type = SERVICE` → `ServicePrincipal`; a system event resolves to `Principal.type = SYSTEM`.
+
+A PostgreSQL `CHECK` constraint or migration-level enforcement may be added to require that `AuditEvent.principalId` always references a non-revoked principal and that `ActorType` matches `Principal.type`. Prisma's schema language does not express cross-table CHECK constraints directly; this is documented as a migration-design item.
 
 ## Design principles
 
@@ -16,18 +35,21 @@
 - Soft deletion (`deleted_at`) where appropriate; audit events are never deleted.
 - Check constraints enforce valid state transitions and risk classes.
 - Idempotency keys are unique per state-changing operation and indexed for lookup.
-- Audit actors may be human users, service agents, models or the system, so `AuditEvent.actorId` is a nullable optional foreign key to `User`.
 
 ## Entity relationship diagram (textual)
 
 ```
+principals 1:N users (human)
+principals 1:N service_principals (machine)
+principals 1:N audit_events (actor)
+
 users 1:N user_roles N:1 roles
 users 1:N project_members N:1 projects
 users 1:N tasks (creator)
 users 1:N approvals (approver)
-users 1:N audit_events (actor, optional)
 users 1:N owned_projects (owner)
-users 1:N agent_assignments (agent)
+
+service_principals 1:N agent_assignments
 
 roles 1:N user_roles
 roles 1:N project_members
@@ -76,29 +98,26 @@ budgets 1:N budget_reservations
 tool_definitions 1:N tool_invocations
 ```
 
-## Physical schema (Prisma)
-
-The canonical, machine-validatable schema lives in `docs/architecture-pack/schema.prisma` (committed to this branch). That file includes its own `generator` and `datasource` declarations and is validated with `prisma validate`. The summary below documents the design principles and corrections; it is not a duplicate of the schema body.
-
-### Schema corrections (v1.2)
+## Schema corrections (v1.3)
 
 | # | Defect | Correction |
 |---|---|---|
 | S1 | `Project` had `@@index([deletedAt])` but no `deletedAt` field | Added `deletedAt DateTime?` to `Project` |
 | S2 | `Project.owner` relation lacked a name and inverse on `User` | Added named relation `ProjectOwner`; added `ownedProjects Project[] @relation("ProjectOwner")` to `User` |
 | S3 | `UserRole.role` → `Role.userRoles` inverse present | Verified consistent via explicit `UserRoles`/`RoleUserRoles` relation names |
-| S4 | `User.agentAssignments` inverse present but `AgentAssignment.agent` relation missing | Added `agent User? @relation("AgentAssignments")` to `AgentAssignment` |
+| S4 | `User.agentAssignments` inverse present but `AgentAssignment.agent` relation missing | Removed `User.agentAssignments`; agents are now `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` |
 | S5 | `Project.budgets` / `Provider.budgets` inverses missing on `Budget` | Added `project` and `provider` optional relations to `Budget` |
-| S6 | `AuditEvent.actorId` required a `User` but `actorType` allows service_agent/model/system | Made `actorId` nullable and `actor` relation optional (`User?`); audit actor identity supports human, service_agent, model, system |
+| S6 | `AuditEvent.actorId` required a `User` but `actorType` allowed service_agent/model/system | Replaced with mandatory `AuditEvent.principalId` → `Principal`; `actorType` ∈ {HUMAN, SERVICE, SYSTEM} |
 | S7 | `UsageRecord` missing `task`/`provider`/`model` relations | Added `task`, `provider`, `model` optional relations to `UsageRecord`; added indexes |
-| S8 | `WorkflowEvent` missing index on `actorId` | Added `@@index([actorId])` |
+| S8 | `WorkflowEvent` missing index on `actorId` | `WorkflowEvent.principalId` is a mandatory FK to `Principal`; indexed |
 | S9 | `BudgetReservation` missing index on `taskId` | Added `@@index([taskId])` |
 | S10 | `UserRole` missing index on `roleId` | Added `@@index([roleId])` |
 | S11 | `ProjectMember.role` missing explicit inverse on `Role` | Added `projectMembers ProjectMember[] @relation("ProjectMemberRoles")` to `Role` |
-| S12 | `enum Role` name collided with `model Role` | Removed `enum Role`; role values are stored in `Role.name` |
-| S13 | `WorkflowRun.state` is free-form `String`; workflow `PAUSED`/`RESUMED` states do not belong in `TaskState` enum | Kept `TaskState` enum as task lifecycle states only; workflow states in `WorkflowRun.state` |
+| S12 | `enum Role` name collided with `model Role` | Removed `enum Role`; role values stored in `Role.name` |
+| S13 | `WorkflowRun.state` free-form `String`; workflow `PAUSED`/`RESUMED` states do not belong in `TaskState` enum | Kept `TaskState` enum as task lifecycle states only; workflow states in `WorkflowRun.state` |
+| S14 | No first-class principal registry; nullable polymorphic `actorId` | Added `Principal`, `ServicePrincipal` models with mandatory FK references from `AuditEvent`, `WorkflowEvent`, `AgentAssignment` |
 
-### Validation result
+## Validation result
 
 | Item | Result |
 |---|---|
@@ -106,15 +125,17 @@ The canonical, machine-validatable schema lives in `docs/architecture-pack/schem
 | Prisma version | 5.22.0 |
 | Exact file validated | `docs/architecture-pack/schema.prisma` (committed to this branch) |
 | Result | **PASS** — "The schema is valid 🚀" |
-| Limitations | Validation is against schema syntax/relations only, not a live database, so runtime cardinality and RLS policies are not exercised. |
+| Limitations | Validation is against schema syntax/relations only, not a live database, so runtime cardinality and RLS policies are not exercised. `prisma format` requires the schema in the default `prisma/` location and was not run against this docs-located file. |
 
 ## Migration and indexing notes
 
-- Initial migration `20260101000000_initial_schema` creates all tables above.
+- Initial migration `20260101000000_initial_schema` creates all tables above, including `principals`, `users`, and `service_principals`.
 - Subsequent migrations are additive only; no destructive column drops without an ADR.
 - Row-level security (RLS) policies on PostgreSQL are recommended as a defense-in-depth layer for `project_id` isolation; service-layer enforcement is required.
 - Soft-delete filter: every read query must add `deletedAt IS NULL` (applied via Prisma middleware or repository layer).
 - `AuditEvent`, `WorkflowEvent`, `UsageRecord`, `BillingRecord`, `SideEffectLedger` have no `updatedAt` and are never updated after insert.
+- Logical pointers (`Artifact.currentVersionId`, `ArtifactVersion.supersededById`) are intentionally not Prisma relations to avoid self-referential complexity; they are maintained by application logic and validated by content hash.
+- A migration-level CHECK constraint should require `AuditEvent.principalId` to reference a non-revoked principal and `AuditEvent.actorType` to match `Principal.type`; Prisma schema language does not express cross-table CHECK constraints directly.
 
 ## Resolved consistency items
 

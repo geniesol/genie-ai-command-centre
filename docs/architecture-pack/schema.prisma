@@ -82,34 +82,101 @@ enum SideEffectStatus {
   DLQ
 }
 
+enum PrincipalType {
+  HUMAN
+  SERVICE
+  SYSTEM
+}
+
+enum PrincipalStatus {
+  ACTIVE
+  REVOKED
+  SUSPENDED
+}
+
+enum ServicePrincipalStatus {
+  ACTIVE
+  REVOKED
+  ROTATING
+  DEACTIVATED
+}
+
 // ============================================================
-// Models
+// Principal identity registry (first-class identity model)
+// Every audit actor — human, machine service, or system — resolves
+// to a registered principal with referential integrity.
 // ============================================================
+
+model Principal {
+  id          String          @id @default(uuid())
+  type        PrincipalType   @default(HUMAN)
+  status      PrincipalStatus @default(ACTIVE)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  human       User?
+  service     ServicePrincipal?
+
+  // Aggregate all audit events attributable to this principal.
+  auditEvents             AuditEvent[]         @relation("PrincipalAuditEvents")
+  workflowEvents          WorkflowEvent[]      @relation("PrincipalWorkflowEvents")
+
+  @@index([type])
+  @@index([status])
+}
 
 model User {
   id             String   @id @default(uuid())
+  principalId    String   @unique // links to a registered HUMAN principal
   email          String   @unique
   name           String?
   status         String   @default("active") // active, revoked, suspended
   mfaEnabled     Boolean  @default(false)
-  cognitoSub     String   @unique
+  cognitoSub     String   @unique // Cognito-specific identity subject
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   deletedAt      DateTime?
+
+  principal      Principal @relation(fields: [principalId], references: [id])
 
   userRoles      UserRole[]       @relation("UserRoles")
   projectMembers ProjectMember[]
   tasks          Task[]           @relation("TaskCreator")
   approvals      Approval[]       @relation("ApprovalApprover")
-  auditEvents    AuditEvent[]     @relation("AuditActor")
-  agentAssignments AgentAssignment[] @relation("AgentAssignments")
   ownedProjects  Project[]        @relation("ProjectOwner")
 
+  @@index([principalId])
   @@index([email])
   @@index([cognitoSub])
   @@index([status])
   @@index([deletedAt])
 }
+
+model ServicePrincipal {
+  id                 String              @id @default(uuid())
+  principalId        String              @unique // links to a registered SERVICE principal
+  serviceName        String              // e.g. "secret-rotation-service", "langgraph-worker"
+  identityProvider   String              // e.g. "AWS IAM", "Cognito Service Account"
+  externalSubject    String?             // IAM role ARN or external subject identifier
+  environment        String              // e.g. "development", "staging", "production"
+  status             ServicePrincipalStatus @default(ACTIVE)
+  credentialRef      String?             // Secrets Manager reference, never the secret value
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  principal          Principal         @relation(fields: [principalId], references: [id])
+
+  assignments        AgentAssignment[] @relation("ServiceAgentAssignments")
+
+  @@index([principalId])
+  @@index([serviceName])
+  @@index([status])
+  @@index([environment])
+}
+
+// ============================================================
+// Role and project membership
+// ============================================================
 
 model Role {
   id          String   @id @default(uuid())
@@ -164,7 +231,7 @@ model Project {
   documents            ProjectDocument[]
   tasks                Task[]
   budgets              Budget[]
-  auditEvents          AuditEvent[]        @relation("AuditProject")
+  auditEvents          AuditEvent[]        @relation("PrincipalProjectAuditEvents")
 
   @@index([slug])
   @@index([ownerId])
@@ -212,15 +279,15 @@ model Repository {
 model ProjectDocument {
   id             String              @id @default(uuid())
   projectId      String
-  objectKey      String
+  objectKey      String              // S3 key
   version        Int                 @default(1)
-  contentHash    String
+  contentHash    String              // SHA-256
   classification DataClassification
   fileName       String
   contentType    String?
   sizeBytes      Int?
-  scanned        Boolean             @default(false)
-  scanStatus     String?
+  scanned        Boolean             @default(false) // malware scan gate
+  scanStatus     String?             // pending, passed, failed
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
   deletedAt      DateTime?
@@ -231,6 +298,10 @@ model ProjectDocument {
   @@index([contentHash])
   @@index([deletedAt])
 }
+
+// ============================================================
+// Task lifecycle
+// ============================================================
 
 model Task {
   id                 String   @id @default(uuid())
@@ -250,7 +321,7 @@ model Task {
   deadline           DateTime?
   linkedRepositoryId String?
   linkedArtifactId   String?
-  idempotencyKey     String     @unique
+  idempotencyKey     String     @unique // client-supplied idempotency key
   state              TaskState  @default(DRAFT)
   lastExecutedAt     DateTime?
   createdAt          DateTime   @default(now())
@@ -312,37 +383,38 @@ model WorkflowEvent {
   id        String   @id @default(uuid())
   runId     String
   eventType String
-  actorId   String?
-  actorType String? // human, service_agent, model, system
+  principalId String   // mandatory registered principal reference for attributable actions
+  principalType String  // HUMAN, SERVICE, SYSTEM
   target    String?
   outcome   String
   evidenceRef String?
   timestamp DateTime @default(now())
   correlationId String
 
-  run WorkflowRun @relation(fields: [runId], references: [id])
+  run      WorkflowRun @relation(fields: [runId], references: [id])
+  principal Principal @relation("PrincipalWorkflowEvents", fields: [principalId], references: [id])
 
   @@index([runId])
   @@index([timestamp])
   @@index([eventType])
-  @@index([actorId])
+  @@index([principalId])
 }
 
 model AgentAssignment {
   id         String   @id @default(uuid())
   runId      String
-  agentId    String   // service agent identity (references User.id)
+  servicePrincipalId String   // registered machine identity (references ServicePrincipal.id)
   role       String
   adapter    String
   permissions Json?
   createdAt  DateTime @default(now())
 
-  run    WorkflowRun @relation(fields: [runId], references: [id])
-  agent  User?       @relation("AgentAssignments", fields: [agentId], references: [id])
+  run      WorkflowRun   @relation(fields: [runId], references: [id])
+  service  ServicePrincipal @relation("ServiceAgentAssignments", fields: [servicePrincipalId], references: [id])
   sessions AgentSession[]
 
   @@index([runId])
-  @@index([agentId])
+  @@index([servicePrincipalId])
 }
 
 model AgentSession {
@@ -359,12 +431,16 @@ model AgentSession {
   @@index([assignmentId])
 }
 
+// ============================================================
+// Providers and models
+// ============================================================
+
 model Provider {
   id          String   @id @default(uuid())
   name        String   @unique
   connectionType ConnectionType @default(API)
   status      String   @default("active")
-  credentialRef String
+  credentialRef String   // Secrets Manager reference
   rateLimit   Int?
   concurrencyLimit Int?
   timeoutMs   Int?
@@ -439,6 +515,10 @@ model ProviderConnection {
   @@index([providerId])
 }
 
+// ============================================================
+// Artifacts
+// ============================================================
+
 model Artifact {
   id          String   @id @default(uuid())
   taskId      String
@@ -490,7 +570,7 @@ model Review {
   taskId         String
   artifactId     String
   artifactVersionId String
-  reviewerId     String   // independent checker identity (may be non-human)
+  reviewerId     String   // independent checker identity (may be non-human service principal)
   reviewerModel  String?
   reviewerPromptVersion String?
   verdict        ReviewVerdict
@@ -547,17 +627,21 @@ model TestRun {
   @@index([result])
 }
 
+// ============================================================
+// Approvals
+// ============================================================
+
 model Approval {
   id             String   @id @default(uuid())
   taskId         String
   artifactId     String
   artifactVersionId String
-  artifactHash   String
-  action         String
-  target         String
+  artifactHash   String   // exact hash bound to approval
+  action         String   // approve, release, deploy
+  target         String   // repository/environment/target
   scope          String?
   riskClass      RiskClass
-  approverId     String
+  approverId     String   // registered human principal (Owner/Administrator)
   decision       ApprovalDecision @default(PENDING)
   comment        String?
   expiresAt      DateTime
@@ -577,6 +661,10 @@ model Approval {
   @@index([expiresAt])
   @@index([approverId])
 }
+
+// ============================================================
+// Usage, billing, budgets
+// ============================================================
 
 model UsageRecord {
   id           String   @id @default(uuid())
@@ -657,28 +745,36 @@ model BudgetReservation {
   @@index([taskId])
 }
 
+// ============================================================
+// Audit events — mandatory principal reference, append-only
+// ============================================================
+
 model AuditEvent {
   id          String   @id @default(uuid())
   projectId   String?
-  actorId     String? // nullable: actors may be service_agent, model or system (not necessarily a User)
-  actorType   String   // human, service_agent, model, system
-  eventType   String
+  principalId String   // mandatory registered principal reference
+  actorType   String   // HUMAN, SERVICE, SYSTEM
+  eventType   String   // task_created, model_selected, provider_call, tool_invocation, artifact_created, review, approval, pr_created, deployment, ...
   target      String?
   correlationId String
   timestamp   DateTime @default(now())
-  outcome     String
-  evidenceRef String?
+  outcome     String   // success, failure, skipped
+  evidenceRef String?  // S3 key or DB reference
 
-  actor User?   @relation("AuditActor", fields: [actorId], references: [id])
-  project Project? @relation("AuditProject", fields: [projectId], references: [id])
+  principal Principal @relation("PrincipalAuditEvents", fields: [principalId], references: [id])
+  project   Project?  @relation("PrincipalProjectAuditEvents", fields: [projectId], references: [id])
 
   @@index([projectId])
-  @@index([actorId])
+  @@index([principalId])
   @@index([timestamp])
   @@index([eventType])
   @@index([correlationId])
   // Audit events are append-only: no updatedAt, no deletes
 }
+
+// ============================================================
+// Tool definitions and invocations
+// ============================================================
 
 model ToolDefinition {
   id          String   @id @default(uuid())
@@ -702,10 +798,10 @@ model ToolInvocation {
   id           String   @id @default(uuid())
   sessionId    String
   toolId       String
-  agentId      String
-  requestHash  String
-  resultRef    String?
-  status       String
+  agentId      String   // agent identity (may be a service principal)
+  requestHash  String   // hash of validated arguments
+  resultRef    String?  // S3 key or DB reference
+  status       String   // permitted, denied, executed, failed
   executedAt   DateTime @default(now())
 
   session AgentSession @relation(fields: [sessionId], references: [id])
@@ -716,6 +812,10 @@ model ToolInvocation {
   @@index([agentId])
   @@index([status])
 }
+
+// ============================================================
+// Notifications, outbox, side-effect ledger
+// ============================================================
 
 model Notification {
   id          String   @id @default(uuid())
@@ -753,7 +853,7 @@ model OutboxEvent {
 model SideEffectLedger {
   id           String   @id @default(uuid())
   idempotencyKey String   @unique
-  operation    String
+  operation    String   // github_pr, deployment, notification, approval_decision, secret.read, secret.write
   target       String
   status       SideEffectStatus @default(PENDING)
   resultRef    String?

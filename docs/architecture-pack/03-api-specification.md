@@ -37,28 +37,42 @@ https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-po
 2. **Issuer (`iss`):** must equal `https://cognito-idp.{region}.amazonaws.com/{userPoolId}`.
 3. **Token use (`token_use`):** must equal `access` for API authorisation. ID tokens (`token_use = "id"`)
    are rejected for API calls.
-4. **Audience (`aud`):** required **only** when resource-server (custom scope) binding is configured. In the
-   standard non-resource-bound user-pool app-client configuration, `aud` is not set and must **not** be required
-   to equal the app client ID. When a resource server is configured, `aud` (or the custom scope audience) must
-   match the expected resource-server identifier.
-5. **Client ID (`client_id`):** matches the app client ID that issued the token, where present in the token.
+4. **Audience (`aud`):** required **only** when resource-server (custom scope) binding is configured. When a resource server is configured, `aud` (or the custom scope audience) must match the expected resource-server identifier. In the standard non-resource-bound configuration, `aud` may be absent.
+5. **Client ID (`client_id`):** must exactly match the configured app client ID. Required for every user-pool access token.
 6. **Expiry (`exp`):** token must not be expired.
 7. **Subject (`sub`):** maps to `User.cognitoSub` and establishes the authenticated identity.
 8. **Clock tolerance:** allow small skew for `exp`/`iat` validation.
-9. **Revocation / session invalidation:** on sign-out, password change, or suspected compromise, the Cognito
-   user pool invalidates the session; the API treats a revoked token as a 401 via signature/JWKS and expiry
-   validation (revoked tokens fail signature or are short-lived). The service does not maintain its own
-   session store for access tokens.
+9. **Token revocation and session invalidation:** a revoked Cognito token **can still pass ordinary offline JWT
+   signature and expiry checks**. Offline validation alone does **not** detect revocation. The application must
+   maintain an explicit session-revocation strategy:
+   - **Session registry:** on successful login, the application records the token's `jti` (individual token
+     identifier) and, where available, `origin_jti` (refresh-token family) in an application-side session store
+     keyed by `sub`, with the token's `exp` as the expiry.
+   - **Revocation events:** on sign-out, password change, account suspension, or suspected compromise, the
+     application revokes the session via Cognito's session-revocation operation and marks the `jti`/`origin_jti`
+     as revoked in the session store.
+   - **Revocation check:** on every API request, after offline JWT validation passes, the application checks the
+     session store. If the token's `jti` or its refresh-token family `origin_jti` is revoked, the request is
+     rejected with 401.
+   - **Cache invalidation:** the session store must invalidate entries no later than the token's `exp`. The
+     maximum acceptable revocation delay is bounded by the cache TTL; configure the TTL so that revocation is
+     enforced within the organisation's required window (recommended ≤ 5 minutes).
+   - **Machine-to-machine tokens:** service-principal tokens that do not carry the same claims as user access
+     tokens are validated against their own issuer/audience/expiry and matched against a separate
+     service-principal registry; they are not subject to Cognito user-pool revocation but are subject to
+     service-principal status (ACTIVE/REVOKED) in the `ServicePrincipal` table.
+   No Cognito introspection endpoint is invented or relied upon; revocation is enforced through the
+   application-side session registry combined with Cognito session-revocation operations.
 
 Required scopes and authorisation claims: the access token's `scope` claim (when scopes are requested) is
 checked against the scopes required by the route; missing required scope → 403. Role and project
 authorisation are then enforced server-side from `UserRole`, `ProjectMember`, and the permission model
 (`05-agent-tool-permission-model.md`). Frontend may not decide authorisation by hiding buttons.
 
-Intended API authentication library: a standard JWT-verification library compatible with the Node.js/Fastify
-backend (e.g. `fastify-jwt` with a custom JWKS issuer verifier, or `@aws-sdk/client-cognito-identity-provider`
-for Cognito operations). The library must verify the JWT signature against the JWKS endpoint and expose the
-claims (`sub`, `token_use`, `exp`, `client_id`, `scope`) for the checks above.
+Intended API authentication library: AWS's recommended **`aws-jwt-verify`** for Node.js Cognito JWT
+validation. `fastify-jwt` alone is not a Cognito-specific verifier and must not be used as the sole token
+validator. The library must verify the JWT signature against the JWKS endpoint and expose the claims
+(`sub`, `token_use`, `exp`, `client_id`, `scope`) for the checks above.
 
 
 ### Common error object
@@ -671,7 +685,7 @@ DRAFT -> READY -> QUEUED -> RUNNING -> REVIEW_PENDING -> EVIDENCE_PENDING -> DEC
 DECISION_PENDING -> APPROVED | REJECTED | ESCALATED
 APPROVED -> IMPLEMENTATION_PENDING -> COMPLETE
 REJECTED -> DRAFT (via revise) | CANCELLED
-ESCALATED -> APPROVED | REJECTED (via arbitrator decision) | CANCELLED
+ESCALATED -> APPROVED | REJECTED | CANCELLED
 IMPLEMENTATION_PENDING -> COMPLETE | CANCELLED
 
 RUNNING / QUEUED -> BUDGET_BLOCKED | PROVIDER_BLOCKED | FAILED | CANCELLED
@@ -684,6 +698,8 @@ TIMED_OUT -> DRAFT (via revise) | CANCELLED
 
 No failure or timeout state transitions directly to APPROVED. Only an explicitly APPROVED task may advance to IMPLEMENTATION_PENDING. A REJECTED or ESCALATED task must never proceed to IMPLEMENTATION_PENDING. `Idempotency-Key` prevents duplicate submissions.
 
+**Arbitrator authority:** An AI Arbitrator may analyse disagreements, compare evidence, recommend a resolution, explain why Maker and Checker disagree, or escalate to a human. It may NOT approve, reject, exercise `approval.decide`, impersonate an approver, or bypass a required approval. Only authorised human Owner/Administrator identities may execute `approval.decide`.
+
 ## State definitions
 
 | State | Meaning | Terminal? | Resumable? |
@@ -695,9 +711,9 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 | REVIEW_PENDING | Artifact submitted; awaiting independent Checker review | No | Yes |
 | EVIDENCE_PENDING | Checker verdict PASS; deterministic evidence checks running | No | Yes |
 | DECISION_PENDING | Evidence complete; awaiting human approval/rejection/escalation | No | Yes |
-| APPROVED | Human approval bound to artifact hash/action; eligible for implementation | No | Yes → IMPLEMENTATION_PENDING |
+| APPROVED | Human approval (Owner/Administrator) bound to artifact hash/action; eligible for implementation | No | Yes → IMPLEMENTATION_PENDING |
 | REJECTED | Checker or human rejected; artifact must be revised or cancelled | No | Yes → DRAFT (revise) or CANCELLED |
-| ESCALATED | Material disagreement; awaiting arbitrator/human decision | No | Yes → APPROVED or REJECTED |
+| ESCALATED | Material disagreement; awaiting human decision. Arbitrator may recommend but NOT approve/reject | No | Yes → APPROVED (human only) or REJECTED (human only) |
 | IMPLEMENTATION_PENDING | Approved task awaiting GitHub PR / implementation | No | Yes → COMPLETE or CANCELLED |
 | COMPLETE | Implementation finished and closed | Yes | No |
 | FAILED | Execution or worker failed | No | Yes → DRAFT (revise) or CANCELLED |
@@ -718,14 +734,15 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 | REVIEW_PENDING → REJECTED | Checker | Review verdict FAIL; rejection reason recorded; artifact not approved |
 | REVIEW_PENDING → ESCALATED | Checker | Review verdict ESCALATE (material disagreement); escalation reason recorded |
 | EVIDENCE_PENDING → DECISION_PENDING | Evidence engine | All mandatory deterministic checks passed; evidence references recorded |
-| DECISION_PENDING → APPROVED | Authorised human approver (Owner/Administrator) only | Approval bound to artifact hash, action, target, scope, risk, expiry; policy version recorded. An agent Arbitrator may recommend but may not exercise `approval.decide`. |
+| DECISION_PENDING → APPROVED | Authorised human approver (Owner/Administrator) only | Approval bound to artifact hash, action, target, scope, risk, expiry; policy version recorded. Arbitrator may recommend but may not exercise `approval.decide`. |
 | DECISION_PENDING → ESCALATED | Authorised human approver or agent Arbitrator | Escalation reason recorded. Arbitrator recommendation is not a decision. |
-| APPROVAL expiry → REVIEW_PENDING / DECISION_PENDING | System | Approver did not act before `expiresAt`; approval transitions to revoked/invalid; `WorkflowEvent` and `AuditEvent` recorded; no implicit approval on timeout. |
+| APPROVAL expiry (Case A — request expires before decision) → DECISION_PENDING | System | Approval request not decided before `expiresAt`; request transitions to revoked/invalid; task remains in DECISION_PENDING awaiting a new request; `WorkflowEvent` and `AuditEvent` recorded; no implicit approval. |
+| APPROVAL expiry (Case B — granted approval expires before execution) → REVIEW_PENDING | System | Granted approval expires before the approved action executes; approval transitions to revoked/invalid; task returns to REVIEW_PENDING; existing checker evidence remains valid but stale; a new review and a new human approval are required before IMPLEMENTATION_PENDING; `WorkflowEvent` and `AuditEvent` recorded. |
 | APPROVED → IMPLEMENTATION_PENDING | System / release assistant | Valid unexpired approval exists; artifact hash unchanged. |
 | IMPLEMENTATION_PENDING → COMPLETE | Release assistant / system | GitHub PR merged; CI checks pass; artifact marked implemented. |
 | REJECTED → DRAFT | Task creator (revise) | New artifact version required; previous rejection findings addressed. |
-| ESCALATED → APPROVED | Authorised human approver (Owner/Administrator) only | Arbitration decision recorded; approval bound to artifact. Agent Arbitrator may recommend but may not exercise `approval.decide`. |
-| ESCALATED → REJECTED | Authorised human approver (Owner/Administrator) only | Rejection reason recorded. |
+| ESCALATED → APPROVED | Authorised human approver (Owner/Administrator) only | Arbitrator recommendation recorded but NOT a decision; human Owner/Administrator executes approval; approval bound to artifact. |
+| ESCALATED → REJECTED | Authorised human approver (Owner/Administrator) only | Arbitrator recommendation recorded but NOT a decision; human Owner/Administrator executes rejection; rejection reason recorded. |
 | BUDGET_BLOCKED → READY | Administrator (budget adjusted) | Budget cap raised; reservation re-checked |
 | BUDGET_BLOCKED → DRAFT | Task creator (revise) | Task re-scoped within lower budget |
 | PROVIDER_BLOCKED → QUEUED | System (provider recovered) | Provider health check passes; route re-enabled |
@@ -746,8 +763,9 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 ## Rejection, escalation and expiry
 
 - **Rejection:** a REJECTED task must not advance to IMPLEMENTATION_PENDING. It must be revised (new artifact version, new review) or cancelled.
-- **Escalation:** an ESCALATED task awaits arbitrator or owner decision. The arbitrator may approve (→ APPROVED) or reject (→ REJECTED). An agent may not escalate its own work to bypass the Checker.
-- **Approval expiry:** if the human approver does not act before `expiresAt`, the approval transitions to revoked/invalid and the task returns to `REVIEW_PENDING`/`DECISION_PENDING`. No implicit approval on timeout. A `WorkflowEvent` and `AuditEvent` are recorded on expiry.
+- **Escalation:** an ESCALATED task awaits human decision. The arbitrator may recommend but NOT approve or reject. Only an authorised human Owner/Administrator may execute `approval.decide` to approve (→ APPROVED) or reject (→ REJECTED). An agent may not escalate its own work to bypass the Checker.
+- **Approval expiry (Case A):** if the human approver does not decide an approval request before `expiresAt`, the request transitions to revoked/invalid and the task remains in DECISION_PENDING awaiting a new request. No implicit approval on timeout. A `WorkflowEvent` and `AuditEvent` are recorded.
+- **Approval expiry (Case B):** if a granted approval expires before the approved action executes, the approval transitions to revoked/invalid and the task returns to REVIEW_PENDING. Existing checker evidence remains valid but stale; a new review and a new human approval are required before IMPLEMENTATION_PENDING. A `WorkflowEvent` and `AuditEvent` are recorded.
 - **Artifact change after approval:** a changed `contentHash` invalidates all existing reviews and approvals for that artifact version; a new review and approval are required before IMPLEMENTATION_PENDING.
 
 ## Provider and budget failure
@@ -786,8 +804,8 @@ stateDiagram-v2
     IMPLEMENTATION_PENDING --> CANCELLED : cancel
     REJECTED --> DRAFT : revise
     REJECTED --> CANCELLED : cancel
-    ESCALATED --> APPROVED : arbitrator approves
-    ESCALATED --> REJECTED : arbitrator rejects
+    ESCALATED --> APPROVED : human approver decides
+    ESCALATED --> REJECTED : human approver decides
     ESCALATED --> CANCELLED : cancel
     BUDGET_BLOCKED --> READY : budget adjusted
     BUDGET_BLOCKED --> DRAFT : revise

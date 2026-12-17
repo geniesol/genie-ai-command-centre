@@ -24,12 +24,14 @@ The independent reviewer must verify the Architecture Pack is technically consis
 
 ### 2. Schema validity
 
-- [ ] `02-schema-design.md` Prisma schema validated with `prisma validate` (PASS, Prisma 5.22.0). Command and result recorded.
-- [ ] All relation/inverse-relation defects (S1–S11) corrected and verified.
+- [ ] `docs/architecture-pack/schema.prisma` validated with `prisma validate` (PASS, Prisma 5.22.0) against the committed file. Command and result recorded.
+- [ ] All relation/inverse-relation defects (S1–S14) corrected and verified.
 - [ ] `Project.owner` → `User.ownedProjects` named relation `ProjectOwner` present both sides.
-- [ ] `AgentAssignment.agent` → `User` inverse present.
+- [ ] Agents are `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` (not `User`).
 - [ ] `Budget` has `project` and `provider` relations back to `Project`/`Provider`.
-- [ ] `AuditEvent.actorId` is nullable/optional to support service_agent, model, system actors.
+- [ ] `AuditEvent.principalId` is a mandatory foreign key to `Principal` (not nullable, no anonymous actors).
+- [ ] `AuditEvent.actorType` ∈ {HUMAN, SERVICE, SYSTEM} and matches `Principal.type`.
+- [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`.
 - [ ] `UsageRecord` has `task`, `provider`, `model` optional relations.
 - [ ] Every project-owned record carries `project_id` or inherits scope through a parent; project-isolation strategy is defensible.
 - [ ] Audit/usage/outbox/side-effect ledger models are append-only (no `updatedAt`).
@@ -38,9 +40,11 @@ The independent reviewer must verify the Architecture Pack is technically consis
 ### 3. API contract consistency
 
 - [ ] Cognito **access token** (`token_use = "access"`) specified for API authorisation; ID tokens explicitly rejected.
-- [ ] Token validation covers JWKS signature, issuer, audience, token_use, expiry, subject → `User.cognitoSub`.
+- [ ] Token validation covers JWKS signature, issuer, `client_id` (exact match to app client ID), `aud` when resource-server binding is used, expiry, required scopes, subject → `User.cognitoSub`.
+- [ ] Revocation handling specified: application-side session registry (`jti`/`origin_jti`), Cognito session-revocation operations, cache TTL and max revocation delay; offline JWT validation alone does NOT detect revocation.
+- [ ] Authentication library specified as AWS `aws-jwt-verify`; `fastify-jwt` not used as sole Cognito verifier.
 - [ ] All state-changing routes require `Idempotency-Key`.
-- [ ] All mutation routes record audit events (actor, project, correlation ID).
+- [ ] All mutation routes record audit events (principal, project, correlation ID).
 - [ ] Rate limits flagged on sensitive writes.
 - [ ] Pagination (`page`/`pageSize`, max 100) on all list routes.
 - [ ] 404 used for both not-found and not-authorised (no existence leakage).
@@ -52,11 +56,14 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] Human identities (Owner, Administrator, Project Manager, Developer, Reviewer, Read-only) and agent identities (Planner, Researcher, Maker, Checker, Tester, Security Reviewer, Arbitrator, Coding Agent, Release Assistant) are in separate matrices — not mixed.
 - [ ] `approval.decide` is not granted to any agent; only Owner/Administrator may decide.
 - [ ] No agent may approve its own work or impersonate a human approver.
-- [ ] `secret.read` is not a human tool; permitted only to a designated service identity under rotation-gated approval.
+- [ ] `secret.read` and `secret.write` are not human or agent tools; held exclusively by the Secret Rotation Service principal under rotation-gated human approval.
+- [ ] Dedicated service-principal permission matrix present (Secret Rotation Service vs other service principals).
+- [ ] Neither Owner nor Administrator may directly read or write secret values using ordinary application permissions.
+- [ ] No general-purpose AI agent may receive direct secret access.
 - [ ] Maker, Checker, and human approval authority are separated.
 - [ ] Tool broker validation checklist (10 steps) is complete.
-- [ ] Negative authorisation test cases derived from the canonical rules.
-- [ ] Side effects enumerated with idempotency keys in `SideEffectLedger`.
+- [ ] Negative authorisation test cases derived from the canonical rules (including secret.read/write denial tests).
+- [ ] Side effects enumerated with idempotency keys in `SideEffectLedger` (including secret.read/secret.write).
 
 ### 5. Provider integration compliance
 
@@ -79,8 +86,10 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] Checker receives only original requirements + artifact, not Maker conclusion.
 - [ ] Missing mandatory evidence ⇒ CONDITIONAL or FAIL, never PASS.
 - [ ] Changed `contentHash` invalidates reviews and approvals; new review required (D17).
-- [ ] Human approval bound to artifact hash/action/target/scope/risk/approver/expiry (D15).
-- [ ] Expired approval → REVIEW_PENDING/DECISION_PENDING; no implicit approval (D15).
+- [ ] Human approval (Owner/Administrator only) bound to artifact hash/action/target/scope/risk/approver/expiry (D15).
+- [ ] Arbitrator may recommend/escalate but NOT approve, reject, or exercise `approval.decide`.
+- [ ] Expiry Case A (request expires before decision): request → revoked/invalid; task stays DECISION_PENDING; no implicit approval.
+- [ ] Expiry Case B (granted approval expires before execution): approval → revoked/invalid; task → REVIEW_PENDING; new review + new human approval required.
 - [ ] REJECTED/ESCALATED never lead to IMPLEMENTATION_PENDING.
 
 ### 8. Reliability and recovery
