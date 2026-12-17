@@ -763,3 +763,29 @@ model SideEffectLedger {
 ## Resolved consistency items
 
 - **C1 (LangGraph vs PostgreSQL authority):** `WorkflowRun.state` mirrors `Task.state`; `Task.state` is the system of record. LangGraph `checkpointRef` is an execution cache. On every interrupt/resume, the worker reconciles the checkpoint to `Task.state` within the same transaction as the outbox event.
+
+## Schema corrections (v1.1)
+
+| # | Defect | Correction |
+|---|---|---|
+| S1 | `Project` had `@@index([deletedAt])` but no `deletedAt` field | Added `deletedAt DateTime?` to `Project` |
+| S2 | `Project.owner` relation lacked a name and inverse on `User` | Added named relation `ProjectOwner`; added `ownedProjects Project[] @relation("ProjectOwner")` to `User` |
+| S3 | `UserRole.role` → `Role.userRoles` inverse present | Verified consistent; no change |
+| S4 | `User.agentAssignments` inverse present but `AgentAssignment.agent` relation missing | Added `agent User? @relation("AgentAssignments")` to `AgentAssignment` |
+| S5 | `Project.budgets` / `Provider.budgets` inverses missing on `Budget` | Added `project` and `provider` optional relations to `Budget` |
+| S6 | `AuditEvent.actorId` required a `User` but `actorType` allows service_agent/model/system | Made `actorId` nullable and `actor` relation optional (`User?`) |
+| S7 | `UsageRecord` had inverses on `Task`/`Provider`/`Model` but no relations back | Added `task`, `provider`, `model` optional relations to `UsageRecord`; added indexes |
+| S8 | `Artifact.currentVersionId` / `ArtifactVersion.supersededById` logical pointers | Kept as plain optional String fields (logical pointers, maintained by application logic) |
+| S9 | `WorkflowEvent` missing index on `actorId` | Added `@@index([actorId])` |
+| S10 | `BudgetReservation` missing index on `taskId` | Added `@@index([taskId])` |
+| S11 | `UserRole` missing index on `roleId` | Added `@@index([roleId])` |
+
+## Validation result
+
+| Item | Result |
+|---|---|
+| Validation command | `DATABASE_URL="postgresql://user:pass@localhost:5432/db?schema=public" npx --yes prisma@5 validate --schema /tmp/gacc-prisma-validate/schema.prisma` |
+| Prisma version | 5.22.0 |
+| Result | **PASS** — "The schema is valid 🚀" |
+| Validation location | `/tmp/gacc-prisma-validate/schema.prisma` (temporary, outside the repository) |
+| Limitations | The schema body excludes the environment-specific `generator`/`datasource` block; those are added when copying into `packages/database/schema.prisma`. `Decimal` and `uuid()` defaults assume the PostgreSQL provider. Validation is against schema syntax/relations only, not a live database, so runtime cardinality and RLS policies are not exercised. |

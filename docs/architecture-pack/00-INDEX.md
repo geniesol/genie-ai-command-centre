@@ -13,15 +13,17 @@ This pack does not implement application code. Per the handoff and ADR-001 throu
 | # | Document | Purpose |
 |---|---|---|
 | 00 | `00-INDEX.md` | Pack index and review record |
-| 01 | `01-consistency-review.md` | Missing specifications, conflicts, ambiguities found across the 15 baseline documents |
-| 02 | `02-schema-design.md` | Database entity relationships and physical schema design |
-| 03 | `03-api-specification.md` | Detailed API contracts (OpenAPI-style) |
+| 01 | `01-consistency-review.md` | Missing specifications, conflicts, ambiguities found across the 15 baseline documents (includes M1–M18 status table) |
+| 02 | `02-schema-design.md` | Database entity relationships and physical Prisma schema design (Prisma-validated PASS) |
+| 03 | `03-api-specification.md` | Detailed API contracts (OpenAPI-style) under `/api/v1` |
 | 04 | `04-module-boundaries.md` | Module boundaries, project folder structure, runtime layout |
 | 05 | `05-agent-tool-permission-model.md` | Agent execution model and tool broker permission model |
 | 06 | `06-provider-integration-contracts.md` | Provider adapter contracts and LiteLLM integration boundary |
 | 07 | `07-environment-definition.md` | Development, staging and production environment definition |
 | 08 | `08-test-strategy.md` | Test strategy and acceptance criteria |
-| 09 | `09-owner-decisions.md` | Every decision requiring owner approval before implementation |
+| 09 | `09-owner-decisions.md` | Decisions D1–D18 requiring owner approval before implementation |
+| 10 | `10-readiness-report.md` | Phase 0 readiness report and gate status |
+| 11 | `11-independent-reviewer-checklist.md` | Independent reviewer checklist (to be completed by a reviewer other than the author) |
 | ADR | `docs/architecture/ADR-010.md` | New Architecture Decision Record for proposed changes to baseline |
 
 ## Review record

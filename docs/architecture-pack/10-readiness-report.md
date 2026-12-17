@@ -38,52 +38,57 @@ The Phase 1 command requires explicit Architecture Pack approval in the reposito
 
 ## Outstanding architectural decisions requiring owner approval
 
-From `09-owner-decisions.md`:
+From `09-owner-decisions.md` — all D1–D18 remain **Pending** (not approved). A recommended default is not an approved decision.
 
-| # | Decision | Default recommendation | Status |
+| # | Decision | Classification | Latest phase |
 |---|---|---|---|
-| D1 | Final authorised user count | One owner + small collaborators | Pending |
-| D2 | Initial deployment scope (single-user vs small team) | Small team | Pending |
-| D3 | Data retention period by classification | INTERNAL 1yr / CONFIDENTIAL 3yrs / RESTRICTED 7yrs | Pending |
-| D4 | Exact API provider budget | Owner-approved initial limits, no permanent default | Pending |
-| D5 | Maximum concurrent agent tasks | 5/project, 20 system-wide | Pending |
-| D6 | Native coding client placement | Claude Code/Codex: user workstation; Antigravity: controlled remote | Pending |
-| D7 | First pilot GitHub repositories | IICRS website + one isolated repo | Pending |
-| D8 | AWS cost ceiling and availability level | RPO ≤15 min, RTO ≤4 hr; cost ceiling after Phase 2 | Pending |
-| D9 | External collaborator access | None for initial release | Pending |
-| D10 | Commercial multi-tenancy | No — internal only | Pending |
-| D11 | n8n event boundary | Read-only webhooks + notifications, no writes | Pending |
-| D12 | Native client deployment environments | Per D6 | Pending |
-| D13 | LangGraph vs PostgreSQL authority | PostgreSQL `Task.state` is system of record | Pending (ADR-010) |
-| D14 | Budget enforcement point | Router preflight + tool broker hard stop → BUDGET_BLOCKED | Pending (ADR-010) |
-| D15 | Approval expiry handling | Expired → REVIEW_PENDING/DECISION_PENDING, invalidated | Pending (ADR-010) |
-| D16 | Checker model independence | Different model alias and/or prompt version than Maker | Pending (ADR-010) |
-| D17 | Artifact immutability enforcement | S3 versioning + content hash + signed URLs | Pending (ADR-010) |
-| D18 | Cost ledger model | Five ledgers, never conflated | Pending (ADR-010) |
+| D1 | Final authorised user count | Must be decided before Phase 1 | Phase 1 |
+| D2 | Initial deployment scope | Must be decided before Phase 1 | Phase 1 |
+| D3 | Data retention period by classification | Requires external/legal verification | Phase 1 |
+| D4 | Exact API provider budget | Must be decided before Phase 1 | Phase 1 |
+| D5 | Maximum concurrent agent tasks | Can defer to later phase | Phase 2 |
+| D6 | Native coding client placement | Requires provider verification | Phase 2 |
+| D7 | First pilot GitHub repositories | Must be decided before Phase 1 | Phase 1 |
+| D8 | AWS cost ceiling and availability level | Can defer to later phase | Phase 2 |
+| D9 | External collaborator access | Must be decided before Phase 1 | Phase 1 |
+| D10 | Commercial multi-tenancy | Can defer to later phase | Phase 2 |
+| D11 | n8n event boundary | Must be decided before Phase 1 | Phase 1 |
+| D12 | Native client deployment environments | Requires provider verification | Phase 2 |
+| D13 | LangGraph vs PostgreSQL authority | Must be decided before Phase 1 | Phase 1 |
+| D14 | Budget enforcement point | Must be decided before Phase 1 | Phase 1 |
+| D15 | Approval expiry handling | Must be decided before Phase 1 | Phase 1 |
+| D16 | Checker model independence | Must be decided before Phase 1 | Phase 1 |
+| D17 | Artifact immutability enforcement | Must be decided before Phase 1 | Phase 1 |
+| D18 | Cost ledger model | Must be decided before Phase 1 | Phase 1 |
 
-## Missing specifications not yet authored
+Minimum set required to safely authorise Phase 1: D1, D2, D4, D7, D9, D11, D13–D18.
 
-From `01-consistency-review.md` (M1–M18), the following still lack specifications beyond what this pack contains:
+## M1–M18 completion status (per `01-consistency-review.md`)
 
-- **M1** Physical migrations / `prisma/schema.prisma` (schema designed, migration files not created)
-- **M5** Secret handling and credential rotation procedure
-- **M6** Prompt-injection and privilege-escalation test plan
-- **M7** Expanded incident response procedure
-- **M8** Provider integration register (populated with dates/reviewers)
-- **M9** Model benchmark harness and dataset
-- **M10** Cost ledger reconciliation procedure (contract defined, procedure not written)
-- **M11** Workflow checkpoint / outbox schema (described in schema, not implemented)
-- **M12** GitHub App configuration (permissions, webhook secret, installation flow)
-- **M13** Cognito configuration (user pools, MFA enforcement, sign-in flow)
-- **M14** Observability instrumentation plan (OpenTelemetry attributes, trace propagation)
-- **M15** Deployment topology / IaC (environment defined, IaC not written)
-- **M16** Frontend folder structure and component/module boundaries (structure defined, components not built)
-- **M17** Backup/restore test procedure and RPO/RTO verification
-- **M18** n8n integration boundary contract
+| # | Status | Detail |
+|---|---|---|
+| M1 | PARTIAL | Schema designed and Prisma-validated; migration SQL not created |
+| M2 | PARTIAL | Detailed contract written; `openapi/openapi.yaml` not generated |
+| M3 | COMPLETE | Canonical permission matrix written |
+| M4 | PARTIAL | Classification enum defined; retention/deletion behavior not detailed |
+| M5 | PARTIAL | `credentialRef` pattern defined; rotation/revocation flow not detailed |
+| M6 | NOT ADDRESSED | Release blocker |
+| M7 | NOT ADDRESSED | Operational runbook incomplete |
+| M8 | PARTIAL | Register field template defined; not populated with dates/reviewers |
+| M9 | NOT ADDRESSED | Benchmark harness/dataset missing |
+| M10 | PARTIAL | Five ledgers defined; reconciliation procedure not detailed |
+| M11 | PARTIAL | Schema objects defined; checkpoint reconcile/side-effect procedure not detailed |
+| M12 | NOT ADDRESSED | GitHub App config missing |
+| M13 | PARTIAL | Access-token validation specified; pool/MFA config not detailed |
+| M14 | NOT ADDRESSED | Observability instrumentation missing |
+| M15 | PARTIAL | Environment definition written; IaC not written |
+| M16 | PARTIAL | Folder structure written; component boundaries not detailed |
+| M17 | NOT ADDRESSED | Backup/restore procedure missing |
+| M18 | PARTIAL | Boundary stated; webhook signature/privilege contract not detailed |
 
 ## What must happen before Phase 1
 
-1. **Owner reviews and approves PR #8** (or closes issue #1 as approved), explicitly accepting the Architecture Pack and decisions D1–D18.
+1. **Owner reviews and approves PR #8** (or closes issue #1 as approved), explicitly accepting the Architecture Pack and decisions D1–D18. Minimum Phase 1 decisions: D1, D2, D4, D7, D9, D11, D13–D18.
 2. **Independent reviewer** (not the author) reviews the pack for correctness against the approved baseline.
 3. Any required changes to ADR-010 or the pack documents are made via follow-up PRs, not silently.
 4. Only after explicit approval may a `feat/phase-1-platform-foundation` branch be created and Phase 1 code written.

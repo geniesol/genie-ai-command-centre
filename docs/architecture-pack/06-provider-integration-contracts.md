@@ -12,23 +12,35 @@ No caller-supplied provider endpoints are permitted. The provider allowlist is a
 
 ## Provider integration register
 
-Each provider integration must have a register entry recording:
+Each provider integration must have a register entry recording every field below. An integration may be enabled only after its register row is populated, verified against official provider documentation, and approved by an administrator.
 
-| Field | Description |
-|---|---|
-| Provider name | openai, anthropic, google_gemini, deepseek |
-| Connection type | API (via LiteLLM) or native_client |
-| Official interface | documented supported API or CLI/ACP |
-| Provider terms checked | date + reviewer (revalidated before each release per PROVIDER_INTEGRATION.md §7) |
-| Authentication flow | API key from Secrets Manager / native client sign-in |
-| Account ownership | human account owning the subscription |
-| Supported operations | chat completion, embedding, etc. |
-| Usage/quota telemetry | available? source? |
-| Failure behaviour | timeout, retry, circuit breaker |
-| Data classification | INTERNAL/CONFIDENTIAL/RESTRICTED eligibility |
-| Rate limits | requests/min, tokens/min |
-| Revocation process | how credentials are revoked/rotated |
-| Tests and known restrictions | adapter contract tests, known limitations |
+| Provider | Connection type | Status | Official interface | Auth method | Provider terms checked (date/reviewer) | Supported operations | Usage/quota telemetry | Rate limits | Data eligibility | Revocation process | Documentation URL | Verified? |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| OpenAI | API (via LiteLLM) | UNVERIFIED | Chat Completions / Completions API | API key (Secrets Manager) | Not yet checked | Chat completion, embedding | Token usage via API dashboard | Not yet recorded | To be classified | Rotate API key | https://platform.openai.com/docs | No |
+| Anthropic | API (via LiteLLM) | UNVERIFIED | Messages API | API key (Secrets Manager) | Not yet checked | Messages (chat completion) | Token usage via API dashboard | Not yet recorded | To be classified | Rotate API key | https://docs.anthropic.com | No |
+| Google Gemini | API (via LiteLLM) | UNVERIFIED | Generative AI API | API key (Secrets Manager) | Not yet checked | GenerateContent / chat | Token usage via Google Cloud | Not yet recorded | To be classified | Rotate API key | https://ai.google.dev/docs | No |
+| DeepSeek | API (via LiteLLM) | UNVERIFIED | Chat API | API key (Secrets Manager) | Not yet checked | Chat completion | Not publicly documented | Not yet recorded | To be classified | Rotate API key | https://platform.deepseek.com/docs | No |
+| Claude Code (Claude Pro) | Native client | UNVERIFIED | Official Claude Code CLI/sign-in | Native client sign-in | Not yet checked | Coding tasks (local/remote) | Quota via Claude subscription | Not yet recorded | To be classified | Revoke via Anthropic account | https://claude.ai/code | No |
+| Antigravity | Native client (CLI/ACP) | UNVERIFIED | Supported Antigravity CLI / ACP | Native client sign-in | Not yet checked | Agent tasks via supported interface | Quota via Antigravity subscription | Not yet recorded | To be classified | Revoke via Google account | Not yet located | No |
+| Codex (ChatGPT) | Native client | UNVERIFIED | Supported Codex client sign-in | Native client sign-in | Not yet checked | Coding tasks (eligible subscriptions) | Quota via ChatGPT subscription | Not yet recorded | To be classified | Revoke via OpenAI account | https://platform.openai.com/codex | No |
+
+**Verification rule:** where the official position is unclear or documentation cannot be located, the integration is marked `UNVERIFIED` and kept disabled. No integration is enabled on assumption. Provider terms, product names, authentication methods, supported CLI interfaces, model availability and prices are rechecked against official documentation before implementation and before each production release; the date and reviewer are recorded in the register.
+
+> Note: The Antigravity official documentation URL could not be located at the time of this review; the Antigravity integration remains UNVERIFIED and disabled until the official interface is confirmed.
+
+### Non-negotiable restrictions (enforced)
+
+- Do not scrape browser cookies.
+- Do not extract or reuse OAuth/session tokens.
+- Do not pool consumer subscription credentials across users.
+- Do not convert consumer subscriptions into generic inference APIs.
+- Do not use unsupported headless or automated interfaces.
+- Use supported native clients only where the provider permits the intended use.
+- Use API keys and API billing for supported server-side API integrations.
+- Caller-supplied provider endpoints are not permitted.
+- Provider data-processing and retention must be reviewed before enabling CONFIDENTIAL or RESTRICTED data.
+
+## LiteLLM adapter contract
 
 ## LiteLLM adapter contract
 

@@ -1,94 +1,157 @@
 # Agent Execution and Tool Permission Model
 
 **Project:** Genie AI Command Centre (GACC)  
-**Status:** Draft — part of Phase 0 Architecture Pack  
+**Status:** Draft — part of Phase 0 Architecture Pack (corrected v1.1)  
 **Resolves:** consistency review items M3 (agent/tool permission matrix), C7 (Checker independence), C9 (idempotency scope)
 
 ## Principles
 
-1. **Agents are service identities, distinct from human users.** Every agent has its own identity (service agent in Cognito or a dedicated IAM role), scoped to one task at a time.
+1. **Agents are service identities, distinct from human users.** Every agent has its own identity (a service agent user record or a dedicated IAM role), scoped to one task at a time. Human identities and agent identities are never mixed in a single authorisation category.
 2. **Least privilege by default.** An agent may invoke only tools on its task-scoped allowlist, with arguments validated against typed schemas.
 3. **Maker and Checker are separate execution identities.** The Checker runs in a separate LangGraph node, potentially a different model/prompt version than the Maker, and receives only the original requirements + artifact — never the Maker's conclusion as the source of truth.
 4. **All tool calls pass through the tool broker.** No agent calls a tool directly; the broker validates identity, task, project, tool, arguments, data classification, action risk, budget, approval requirement, rate/step limits before forwarding.
-5. **No unrestricted production access.** Agents never receive production credentials, never write to production databases, never bypass branch protection.
-6. **Isolated, disposable execution.** Each coding task runs in an ephemeral environment; the environment is destroyed after completion.
+5. **No agent approves its own work.** No agent may impersonate a human approver. Human approval authority is separate from agent authority.
+6. **No unrestricted production access.** Agents never receive production credentials, never write to production databases, never bypass branch protection.
+7. **Isolated, disposable execution.** Each coding task runs in an ephemeral environment; the environment is destroyed after completion.
 
-## Agent roles
+## Identity categories
 
-| Role | Purpose | Typical tools |
+### Human identities
+
+| Human role | Purpose | Scope |
 |---|---|---|
-| planner | Decomposes task into steps, estimates | read-only project knowledge, task API |
-| researcher | Gathers sources for research tasks | web search (restricted), document retrieval |
-| maker | Produces the artifact | code edit, file write, model API (via LiteLLM) |
-| checker | Independent review of requirements + artifact | read-only review, evidence query |
-| tester | Runs deterministic tests | test runner, lint, type check |
-| security-reviewer | Security scan | dependency scan, SAST, secret scan |
-| arbitrator | Resolves maker/checker disagreement | review aggregation, escalation API |
-| coding-agent | Executes GitHub PR changes | isolated runner (read/write scoped repo files) |
-| release-assistant | Prepares release artifacts | PR creation (approval-gated), not deployment |
+| Owner | Final authority for project policy and high-risk approvals | System + own projects |
+| Administrator | Manages users, integrations, model registry, operational settings | System |
+| Project Manager | Creates projects, tasks and acceptance criteria | Project-scoped |
+| Developer | Works on permitted development tasks | Project-scoped (task-assigned) |
+| Reviewer | Reviews deliverables and evidence | Project-scoped |
+| Read-only user | Views authorised project information | Project-scoped |
+
+### Agent identities (service identities)
+
+| Agent role | Purpose | Typical tools |
+|---|---|---|
+| Planner | Decomposes task into steps, estimates | read-only project knowledge, task API |
+| Researcher | Gathers sources for research tasks | web search (restricted), document retrieval |
+| Maker | Produces the artifact | code edit, file write, model API (via LiteLLM) |
+| Checker | Independent review of requirements + artifact | read-only review, evidence query |
+| Tester | Runs deterministic tests | test runner, lint, type check |
+| Security Reviewer | Security scan | dependency scan, SAST, secret scan |
+| Arbitrator | Resolves maker/checker disagreement | review aggregation, escalation API |
+| Coding Agent | Executes GitHub PR changes | isolated runner (read/write scoped repo files) |
+| Release Assistant | Prepares release artifacts | PR creation (approval-gated), not deployment |
+
+## Canonical tool list
+
+Each tool below is evaluated against the permission matrix.
+
+| Tool | Scope | Risk | Human approval required? | Restricted data access? |
+|---|---|---|---|---|
+| `task.create` | Project | Low | No | No |
+| `task.update` | Project | Medium | No (own project) | No |
+| `task.execute` | Project | Medium | No | No |
+| `model.invoke` (LiteLLM) | Project | Medium | No (within budget cap) | No (classification-limited) |
+| `artifact.create` | Project | Medium | No | No |
+| `artifact.version.create` | Project | Medium | No | No |
+| `artifact.publish` | Project | Medium | No | No |
+| `review.create` | Project | Medium | No | No |
+| `approval.request` | Project | High | Yes — workflow/system | No |
+| `approval.decide` | Project | Critical | Yes — the approver themself | No |
+| `github.branch.create` | Project | Medium | No (task branch only) | No |
+| `github.pr.create` | Project | High | Yes — tied to task approval | No |
+| `github.pr.update` | Project | High | Yes — tied to task approval | No |
+| `sandbox.execute` | Project | High | Yes — isolated env only | No |
+| `notification.send` | Project/System | Medium | No | No |
+| `deployment.trigger` | System | Critical | Yes — separate release approval | Yes |
+| `deployment.rollback` | System | Critical | Yes — separate release approval | Yes |
+| `secret.read` | System | Critical | Yes — rotation-gated | Yes (secrets) |
+
+## Canonical permission matrix (human roles × tools)
+
+✓ = permitted (subject to project scope, allowlist, argument validation, and budget); — = not permitted; (A) = human approval required.
+
+| Tool | Owner | Administrator | Project Manager | Developer | Reviewer | Read-only |
+|---|---|---|---|---|---|---|
+| task.create | ✓ | ✓ | ✓ | ✓ | — | — |
+| task.update | ✓ | ✓ | ✓ | own | — | — |
+| task.execute | ✓ | ✓ | ✓ | assigned | — | — |
+| model.invoke | ✓ | ✓ | — | assigned | — | — |
+| artifact.create | ✓ | ✓ | — | assigned | — | — |
+| artifact.version.create | ✓ | ✓ | — | assigned | — | — |
+| artifact.publish | ✓ | ✓ | — | assigned | — | — |
+| review.create | ✓ | ✓ | — | — | ✓ | — |
+| approval.request | ✓ | ✓ | ✓ | — | — | — |
+| approval.decide | ✓ | ✓ | — | — | — | — |
+| github.branch.create | ✓ | ✓ | — | assigned | — | — |
+| github.pr.create | ✓ | ✓ | — | assigned | — | — |
+| github.pr.update | ✓ | ✓ | — | assigned | — | — |
+| sandbox.execute | ✓ | ✓ | — | assigned | — | — |
+| notification.send | ✓ | ✓ | ✓ | — | — | — |
+| deployment.trigger | ✓ | — | — | — | — | — |
+| deployment.rollback | ✓ | — | — | — | — | — |
+| secret.read | ✓ (A) | — | — | — | — | — |
+
+## Canonical permission matrix (agent roles × tools)
+
+✓ = permitted (subject to task-scoped allowlist, argument validation, and budget); — = not permitted; (A) = prior human approval required.
+
+| Tool | Planner | Researcher | Maker | Checker | Tester | Security Reviewer | Arbitrator | Coding Agent | Release Assistant |
+|---|---|---|---|---|---|---|---|---|---|
+| task.create | — | — | — | — | — | — | — | — | — |
+| task.update | — | — | — | — | — | — | — | — | — |
+| task.execute | — | — | ✓ | — | — | — | — | — | — |
+| model.invoke | — | ✓ | ✓ | — | — | — | — | — | — |
+| artifact.create | — | — | ✓ | — | — | — | — | — | — |
+| artifact.version.create | — | — | ✓ | — | — | — | — | — | — |
+| artifact.publish | — | — | ✓ | — | — | — | — | — | — |
+| review.create | — | — | — | ✓ | — | ✓ | — | — | — |
+| approval.request | — | — | — | — | — | — | — | — | workflow (system) |
+| approval.decide | — | — | — | — | — | — | — | — | — |
+| github.branch.create | — | — | — | — | — | — | — | ✓ | — |
+| github.pr.create | — | — | — | — | — | — | — | — | ✓ |
+| github.pr.update | — | — | — | — | — | — | — | — | ✓ |
+| sandbox.execute | — | — | — | — | ✓ | — | — | ✓ | — |
+| notification.send | — | — | — | — | — | — | — | — | — |
+| deployment.trigger | — | — | — | — | — | — | — | — | — |
+| deployment.rollback | — | — | — | — | — | — | — | — | — |
+| secret.read | — | — | — | — | — | — | — | — | — |
+
+**Notes on the agent matrix:**
+- `approval.decide` is not granted to any agent. Only human approvers (Owner/Administrator) may decide an approval. No agent may approve its own work or impersonate a human approver.
+- `approval.request` for agents is executed only by the workflow/system identity, never by a Maker or Checker acting as an agent.
+- `deployment.trigger`/`deployment.rollback` are not granted to any agent; they require separate human release approval.
+
+## Contradiction resolution (secret.read)
+
+The earlier draft had `secret.read` permitted to Owner in one table but prohibited to all human roles in another. The canonical rule: `secret.read` is **not a human tool**. It is permitted only to a designated **service identity** (e.g. the secret rotation service or the native agent runner's ephemeral credential provider) under rotation-gated human approval. It is not granted to Owner, Administrator, or any human role in the canonical matrix, and no agent holds it by default.
 
 ## Tool broker validation checklist
 
 For every tool invocation the broker checks, in order:
 
-1. Agent identity is valid and active.
-2. Task identity exists and agent is assigned to it.
-3. Project membership: agent's task belongs to a project the agent may access.
-4. Tool is on the task's allowlist (`ToolDefinition` active, `permissionPolicy` permits the agent role).
+1. Agent/human identity is valid and active.
+2. Task identity exists and the actor is assigned to it (agents) or has project membership (humans).
+3. Project membership: the actor's task belongs to a project the actor may access.
+4. Tool is on the actor's task-scoped allowlist (`ToolDefinition` active; `permissionPolicy` permits the actor's role/category).
 5. Argument schema validates (`ToolDefinition.schemaVersion` + JSON Schema).
-6. Data classification of inputs/outputs is permitted for this agent/task.
-7. Action risk (low/medium/high/critical) is within the agent's authority; critical actions require prior human approval.
+6. Data classification of inputs/outputs is permitted for this actor/task.
+7. Action risk (low/medium/high/critical) is within the actor's authority; critical actions require prior human approval.
 8. Budget: task/project/provider cap not exhausted (delegates to CostGuard).
-9. Approval requirement: if the action needs approval, a valid unexpired approval record exists and is bound to the current artifact hash/action.
-10. Rate and step limits: per-agent call count and workflow step count within bounds.
+9. Approval requirement: if the action needs approval, a valid unexpired approval record exists and is bound to the current artifact hash/action; the approver is not the same identity as the Maker.
+10. Rate and step limits: per-actor call count and workflow step count within bounds.
 
 Denials are recorded as `ToolInvocation.status = denied` with an audit event.
 
-## Tool allowlist (initial)
+## Separation of Maker, Checker and human approval
 
-| Tool | Risk | Allowed roles | Approval required? |
-|---|---|---|---|
-| `project.read` | low | all project members | No |
-| `task.read` | low | all project members | No |
-| `task.update` | medium | project_manager, owner, administrator | No (own project) |
-| `model.invoke` (LiteLLM) | medium | maker, researcher | No (within budget cap) |
-| `artifact.create` | medium | maker | No |
-| `artifact.version.create` | medium | maker | No |
-| `review.create` | medium | checker, security-reviewer | No |
-| `approval.request` | high | workflow (system) | Yes — human |
-| `approval.decide` | critical | owner, administrator | Yes — the approver themself |
-| `github.pr.create` | high | coding-agent, release-assistant | Yes — tied to task approval |
-| `github.branch.create` | medium | coding-agent | No (task branch only) |
-| `sandbox.execute` | high | coding-agent, tester | Yes — isolated env only |
-| `secret.read` | critical | none (service identity only) | Yes — rotation-gated |
-| `deployment.trigger` | critical | release-assistant | Yes — separate release approval |
-
-## Sandbox execution model
-
-For each coding task:
-
-1. Create isolated, disposable environment (ECS Fargate task or equivalent).
-2. Mount only approved repository paths (task's linked repository).
-3. Use ephemeral credentials scoped to that repository.
-4. Limit CPU, memory, execution time.
-5. Restrict network destinations (approved provider APIs + GitHub only).
-6. Disable privileged container mode; do not mount host Docker socket.
-7. Prevent access to instance metadata credentials.
-8. Capture logs and artifacts to S3.
-9. Destroy environment after completion (success or failure).
-
-For high-risk untrusted execution, use a separate build account/service rather than relying only on a container boundary.
-
-## Checker independence (technical enforcement)
-
-- The Checker node uses a **different model alias and/or prompt version** than the Maker node, recorded in `Review.reviewerModel` and `reviewerPromptVersion`.
-- The Checker receives only: original task objective/scope/constraints, acceptance criteria, and the artifact. It does not receive the Maker's prompts, reasoning trace, or conclusion.
-- Checker findings must reference evidence (requirement id, file:line, test case). Missing mandatory evidence ⇒ verdict `CONDITIONAL` or `FAIL`, never `PASS`.
-- A changed artifact (new `contentHash`) invalidates the review; a new review is required.
+- Maker produces the artifact; Checker independently reviews original requirements + artifact (different model alias/prompt version than Maker; receives no Maker conclusion).
+- Checker verdict PASS/FAIL/CONDITIONAL/ESCALATE must cite evidence; missing mandatory evidence ⇒ CONDITIONAL or FAIL, never PASS.
+- Human approval authority (`approval.decide`) is held only by Owner/Administrator, is bound to the artifact hash/action/target/scope/expiry, and may not be exercised by the Maker or Checker identities.
+- A changed `contentHash` invalidates all existing reviews and approvals; a new review and approval are required.
 
 ## Side effects and idempotency
 
-Side-effect operations (enumerated per consistency review C9):
+Side-effect operations:
 
 - `github.pr.create`, `github.pr.update`, `github.branch.create`
 - `deployment.trigger`, `deployment.rollback`
@@ -98,22 +161,20 @@ Side-effect operations (enumerated per consistency review C9):
 
 Each side effect carries an `Idempotency-Key` recorded in `SideEffectLedger`. Retries look up the key; if `status = delivered`, the broker returns the cached result without re-executing. Duplicate SQS delivery is deduplicated by the same key.
 
-## Permission matrix (role × tool)
+## Negative authorisation test cases (derived from canonical rules)
 
-| Tool | owner | administrator | project_manager | developer | reviewer | read_only | service_agent |
-|---|---|---|---|---|---|---|---|
-| project.read | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | own project |
-| task.create | ✓ | ✓ | ✓ | ✓ | — | — | — |
-| task.update | ✓ | ✓ | ✓ | own | — | — | assigned |
-| task.execute | ✓ | ✓ | ✓ | ✓ | — | — | assigned |
-| model.invoke | ✓ | ✓ | — | ✓ | — | — | assigned |
-| artifact.create | ✓ | ✓ | — | ✓ | — | — | maker |
-| review.create | ✓ | ✓ | — | — | ✓ | — | checker |
-| approval.request | ✓ | ✓ | ✓ | — | — | — | workflow |
-| approval.decide | ✓ | ✓ | — | — | — | — | — |
-| github.pr.create | ✓ | ✓ | — | ✓ | — | — | coding-agent |
-| sandbox.execute | ✓ | ✓ | — | ✓ | — | — | coding-agent/tester |
-| secret.read | ✓ | — | — | — | — | — | service identity |
-| deployment.trigger | ✓ | — | — | — | — | — | release-assistant |
-
-✓ = permitted (subject to project scope and allowlist); — = not permitted.
+1. User attempts to access another project → 403.
+2. Agent attempts a tool outside its task-scoped allowlist → denied + audit event.
+3. Model supplies an arbitrary provider endpoint → rejected by router.
+4. Checker approves artifact with missing mandatory evidence → CONDITIONAL/FAIL, not PASS.
+5. Approval replayed after artifact change → invalidated, 409.
+6. Agent attempts to approve its own work → denied (`approval.decide` not granted to agents).
+7. Agent impersonates a human approver → denied (distinct identity categories).
+8. Developer attempts owner-only `approval.decide` → 403.
+9. Read-only user attempts `task.update` → 403.
+10. User without administrative permissions cannot change roles → 403.
+11. Archived project cannot receive ordinary modifications → 409.
+12. Invalid input is rejected → 400.
+13. Audit event generated for required actions → verified.
+14. Local-development authentication cannot run in production → verified.
+15. Cross-project data leakage in retrieval → project-scoped authorisation blocks.
