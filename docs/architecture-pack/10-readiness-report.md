@@ -75,7 +75,8 @@ Minimum set required to safely authorise Phase 1: D1, D2, D4, D9, D13–D18. Dec
 | M2 | PARTIAL | Detailed contract written; `openapi/openapi.yaml` not generated |
 | M3 | COMPLETE | Canonical permission matrix written including `secret.read` and `secret.write` across human, agent, and service-principal matrices |
 | M4 | PARTIAL | Classification enum defined; retention/deletion behavior not detailed |
-| M5 | PARTIAL | `credentialRef` pattern and Secret Rotation Service flow defined; rotation trigger/revocation flow partially detailed |
+| M5 | PARTIAL | `credentialRef` pattern and Secret Rotation Service principal/flow defined; rotation trigger/revocation flow partially detailed |
+| Principal identity | PARTIAL | Principal/ServicePrincipal/SystemPrincipal registry defined and validated; migration-level subtype-exclusivity trigger specified but not yet implemented |
 | M6 | NOT ADDRESSED | Release blocker |
 | M7 | NOT ADDRESSED | Operational runbook incomplete |
 | M8 | PARTIAL | Register field template defined; not populated with dates/reviewers |

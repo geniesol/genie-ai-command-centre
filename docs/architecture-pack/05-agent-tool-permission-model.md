@@ -125,6 +125,7 @@ The following matrix applies only to registered service principals (e.g. Secret 
 | deployment.trigger | ✓ | — | — | — | — | — |
 | deployment.rollback | ✓ | — | — | — | — | — |
 | secret.read | — | — | — | — | — | — |
+| secret.write | — | — | — | — | — | — |
 
 ## Canonical permission matrix (agent roles × tools)
 
@@ -175,8 +176,6 @@ Resolved: `secret.read` and `secret.write` are **not human tools** and are not g
 10. The system confirms completion without exposing the secret value.
 
 Rollback and recovery: if rotation fails partway, the previous credential remains valid and the failed rotation is recorded as `FAILED` in the SideEffectLedger with idempotency-key deduplication so retries do not duplicate the operation.
-
-## Tool broker validation checklist
 
 ## Tool broker validation checklist
 
@@ -238,3 +237,9 @@ Each side effect carries an `Idempotency-Key` recorded in `SideEffectLedger`. Re
 19. General-purpose AI agent attempts `secret.write` → denied (no agent holds secret access).
 20. Secret Rotation Service attempts `approval.decide` → denied (service principal cannot approve).
 21. Secret Rotation Service self-approves its own rotation → denied (must not approve its own operation).
+22. Non-Secret-Rotation service principal attempts `secret.read` → denied (identity not authorised).
+23. Non-Secret-Rotation service principal attempts `secret.write` → denied (identity not authorised).
+24. Secret rotation attempted without valid human approval → denied (missing approval).
+25. Secret rotation attempted with incorrect secret reference → denied (invalid target).
+26. Secret rotation attempted in incorrect environment → denied (environment mismatch).
+27. Secret rotation attempted with expired approval → denied (approval expired).

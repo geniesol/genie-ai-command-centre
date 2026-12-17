@@ -31,7 +31,11 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] `Budget` has `project` and `provider` relations back to `Project`/`Provider`.
 - [ ] `AuditEvent.principalId` is a mandatory foreign key to `Principal` (not nullable, no anonymous actors).
 - [ ] `AuditEvent.actorType` ∈ {HUMAN, SERVICE, SYSTEM} and matches `Principal.type`.
-- [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`.
+- [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`; `WorkflowEvent.principalType` is an immutable snapshot matching `Principal.type`.
+- [ ] Principal subtype exclusivity enforced at migration/database level: a Principal references exactly one of User, ServicePrincipal, or SystemPrincipal determined by Principal.type.
+- [ ] Principal.type is immutable after creation; changing it would invalidate audit identity history.
+- [ ] Service-principal status AND principal status both checked before authorising machine operations (revoked/suspended rejected).
+- [ ] Historical audit events remain valid and attributable even after the referenced principal is revoked or suspended.
 - [ ] `UsageRecord` has `task`, `provider`, `model` optional relations.
 - [ ] Every project-owned record carries `project_id` or inherits scope through a parent; project-isolation strategy is defensible.
 - [ ] Audit/usage/outbox/side-effect ledger models are append-only (no `updatedAt`).

@@ -105,6 +105,16 @@ enum ServicePrincipalStatus {
 // Principal identity registry (first-class identity model)
 // Every audit actor — human, machine service, or system — resolves
 // to a registered principal with referential integrity.
+//
+// Subtype exclusivity is enforced as follows:
+//   - HUMAN principal: exactly one User row references it.
+//   - SERVICE principal: exactly one ServicePrincipal row references it.
+//   - SYSTEM principal: exactly one SystemPrincipal row references it.
+//   - A Principal may NOT simultaneously have both a User and a
+//     ServicePrincipal/SystemPrincipal record.
+//   - Principal.type must not be changed after creation (immutable
+//     identity type); changing it would invalidate the identity
+//     history of all attributable audit events.
 // ============================================================
 
 model Principal {
@@ -116,6 +126,7 @@ model Principal {
 
   human       User?
   service     ServicePrincipal?
+  system      SystemPrincipal?
 
   // Aggregate all audit events attributable to this principal.
   auditEvents             AuditEvent[]         @relation("PrincipalAuditEvents")
@@ -123,6 +134,20 @@ model Principal {
 
   @@index([type])
   @@index([status])
+}
+
+model SystemPrincipal {
+  id              String   @id @default(uuid())
+  principalId     String   @unique // links to a registered SYSTEM principal
+  systemName      String   // e.g. "scheduler", "evidence-engine", "cron-worker"
+  purpose         String   // description of system responsibility
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  principal       Principal @relation(fields: [principalId], references: [id])
+
+  @@index([principalId])
+  @@index([systemName])
 }
 
 model User {
@@ -384,7 +409,7 @@ model WorkflowEvent {
   runId     String
   eventType String
   principalId String   // mandatory registered principal reference for attributable actions
-  principalType String  // HUMAN, SERVICE, SYSTEM
+  principalType String  // Immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
   target    String?
   outcome   String
   evidenceRef String?

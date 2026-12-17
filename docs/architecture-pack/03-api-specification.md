@@ -711,10 +711,12 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 | REVIEW_PENDING | Artifact submitted; awaiting independent Checker review | No | Yes |
 | EVIDENCE_PENDING | Checker verdict PASS; deterministic evidence checks running | No | Yes |
 | DECISION_PENDING | Evidence complete; awaiting human approval/rejection/escalation | No | Yes |
-| APPROVED | Human approval (Owner/Administrator) bound to artifact hash/action; eligible for implementation | No | Yes → IMPLEMENTATION_PENDING |
+| APPROVED | Human approval (Owner/Administrator) bound to artifact hash/action; eligible for implementation | No | Yes → IMPLEMENTATION_PENDING or CANCELLED |
 | REJECTED | Checker or human rejected; artifact must be revised or cancelled | No | Yes → DRAFT (revise) or CANCELLED |
-| ESCALATED | Material disagreement; awaiting human decision. Arbitrator may recommend but NOT approve/reject | No | Yes → APPROVED (human only) or REJECTED (human only) |
+| ESCALATED | Material disagreement; awaiting human decision. Arbitrator may recommend but NOT approve/reject | No | Yes → APPROVED (human only) or REJECTED (human only) or CANCELLED |
 | IMPLEMENTATION_PENDING | Approved task awaiting GitHub PR / implementation | No | Yes → COMPLETE or CANCELLED |
+| REVIEW_PENDING | Artifact submitted; awaiting independent Checker review. If returned from expired approval (Case B), prior checker evidence is historical only and a fresh review + human approval are required before implementation. | No | Yes |
+| DECISION_PENDING | Evidence complete; awaiting human approval/rejection/escalation. If returned from expired approval request (Case A), task remains pending awaiting a new approval request. | No | Yes |
 | COMPLETE | Implementation finished and closed | Yes | No |
 | FAILED | Execution or worker failed | No | Yes → DRAFT (revise) or CANCELLED |
 | CANCELLED | Task cancelled by authorised actor | Yes | No |
@@ -765,7 +767,7 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 - **Rejection:** a REJECTED task must not advance to IMPLEMENTATION_PENDING. It must be revised (new artifact version, new review) or cancelled.
 - **Escalation:** an ESCALATED task awaits human decision. The arbitrator may recommend but NOT approve or reject. Only an authorised human Owner/Administrator may execute `approval.decide` to approve (→ APPROVED) or reject (→ REJECTED). An agent may not escalate its own work to bypass the Checker.
 - **Approval expiry (Case A):** if the human approver does not decide an approval request before `expiresAt`, the request transitions to revoked/invalid and the task remains in DECISION_PENDING awaiting a new request. No implicit approval on timeout. A `WorkflowEvent` and `AuditEvent` are recorded.
-- **Approval expiry (Case B):** if a granted approval expires before the approved action executes, the approval transitions to revoked/invalid and the task returns to REVIEW_PENDING. Existing checker evidence remains valid but stale; a new review and a new human approval are required before IMPLEMENTATION_PENDING. A `WorkflowEvent` and `AuditEvent` are recorded.
+- **Approval expiry (Case B):** if a granted approval expires before the approved action executes, the approval transitions to revoked/invalid and the task returns to REVIEW_PENDING. Existing checker evidence is retained for historical reference only and is NOT accepted as current approval evidence; a new review and a new human approval are required before IMPLEMENTATION_PENDING. A `WorkflowEvent` and `AuditEvent` are recorded.
 - **Artifact change after approval:** a changed `contentHash` invalidates all existing reviews and approvals for that artifact version; a new review and approval are required before IMPLEMENTATION_PENDING.
 
 ## Provider and budget failure
@@ -797,8 +799,8 @@ stateDiagram-v2
     DECISION_PENDING --> APPROVED : human approval
     DECISION_PENDING --> REJECTED : human rejection
     DECISION_PENDING --> ESCALATED : escalate (arbitrator recommends)
-    APPROVED --> REVIEW_PENDING : approval expired
-    DECISION_PENDING --> REVIEW_PENDING : approval expired
+    DECISION_PENDING --> DECISION_PENDING : approval expired (Case A)
+    APPROVED --> REVIEW_PENDING : approval expired (Case B)
     APPROVED --> IMPLEMENTATION_PENDING : approval valid
     IMPLEMENTATION_PENDING --> COMPLETE : PR merged + CI pass
     IMPLEMENTATION_PENDING --> CANCELLED : cancel
@@ -817,6 +819,12 @@ stateDiagram-v2
     FAILED --> CANCELLED : cancel
     TIMED_OUT --> DRAFT : revise
     TIMED_OUT --> CANCELLED : cancel
+    DRAFT --> CANCELLED : cancel
+    READY --> CANCELLED : cancel
+    QUEUED --> CANCELLED : cancel
+    EVIDENCE_PENDING --> CANCELLED : cancel
+    APPROVED --> CANCELLED : cancel
+    REVIEW_PENDING --> CANCELLED : cancel
     COMPLETE --> [*]
     CANCELLED --> [*]
 ```

@@ -13,16 +13,27 @@ The canonical, machine-validatable schema lives in `docs/architecture-pack/schem
 
 The schema replaces the previous `AuditEvent.actorId String?` optional reference to `User` with a **first-class principal registry** so every audit actor — human, machine service, or system — resolves to a registered principal with referential integrity:
 
-- **Principal** — registry of all actors (`id`, `type` ∈ {HUMAN, SERVICE, SYSTEM}, `status`, `createdAt`, `updatedAt`).
-- **User** — linked to one Principal via `principalId`; retains Cognito-specific fields (`cognitoSub`, `email`, `mfaEnabled`, etc.).
-- **ServicePrincipal** — linked to one Principal via `principalId`; represents a machine identity (`serviceName`, `identityProvider`, `externalSubject`/IAM role ARN, `environment`, `status`, `credentialRef`).
-- **AuditEvent** — mandatory `principalId` foreign key to `Principal` (not nullable), plus `actorType` (HUMAN/SERVICE/SYSTEM). No anonymous privileged actions.
-- **WorkflowEvent** — mandatory `principalId` foreign key to `Principal` for attributable actions.
+- **Principal** — registry of all actors (`id`, `type` ∈ {HUMAN, SERVICE, SYSTEM}, `status`, `createdAt`, `updatedAt`). Principal.type is immutable after creation.
+- **User** — linked to exactly one Principal via `principalId`; retains Cognito-specific fields (`cognitoSub`, `email`, `mfaEnabled`, etc.).
+- **ServicePrincipal** — linked to exactly one Principal via `principalId`; represents a machine identity (`serviceName`, `identityProvider`, `externalSubject`/IAM role ARN, `environment`, `status`, `credentialRef`).
+- **SystemPrincipal** — linked to exactly one Principal via `principalId`; represents a system identity (`systemName`, `purpose`).
+- **AuditEvent** — mandatory `principalId` foreign key to `Principal` (not nullable), plus `principalType` as an immutable snapshot of `Principal.type` at event time. No anonymous privileged actions.
+- **WorkflowEvent** — mandatory `principalId` foreign key to `Principal` plus immutable `principalType` snapshot for attributable actions.
 - **AgentAssignment** — `servicePrincipalId` foreign key to `ServicePrincipal`; agents are machine identities, not human users.
 
-Referential integrity is enforced by Prisma relations (foreign keys). A human actor resolves to `Principal.type = HUMAN` → `User`; a machine actor resolves to `Principal.type = SERVICE` → `ServicePrincipal`; a system event resolves to `Principal.type = SYSTEM`.
+### Subtype exclusivity (enforcement)
 
-A PostgreSQL `CHECK` constraint or migration-level enforcement may be added to require that `AuditEvent.principalId` always references a non-revoked principal and that `ActorType` matches `Principal.type`. Prisma's schema language does not express cross-table CHECK constraints directly; this is documented as a migration-design item.
+Subtype exclusivity cannot be expressed purely in Prisma schema language and must be enforced at the migration/database level:
+
+1. **Exactly one subtype per principal:** a `Principal` row may reference exactly one of `User`, `ServicePrincipal`, or `SystemPrincipal`, determined by `Principal.type`. A `HUMAN` principal must have exactly one `User`; a `SERVICE` principal must have exactly one `ServicePrincipal`; a `SYSTEM` principal must have exactly one `SystemPrincipal`.
+2. **No dual typing:** a `Principal` must not simultaneously reference both a `User` and a `ServicePrincipal`/`SystemPrincipal` record.
+3. **Immutable type:** `Principal.type` must not be changed after creation, because changing it would invalidate the identity history of all attributable audit events.
+4. **Authorisation before privileged operations:** the tool broker and API must check that the referencing principal's `status` is `ACTIVE` (and, for service principals, `ServicePrincipal.status` is `ACTIVE`) before allowing privileged operations. Revoked/suspended identities are rejected at authorisation time.
+5. **Historical audit preservation:** audit events remain attributable to the original registered principal even if that principal is later revoked or suspended. Audit records are append-only and never deleted.
+
+Enforcement mechanism: a PostgreSQL deferred constraint trigger (or equivalent database-level check) should enforce rules 1–3 at the physical schema level, since Prisma schema language cannot express cross-table CHECK constraints. This trigger design is specified for Phase 1 implementation.
+
+Referential integrity is enforced by Prisma relations (foreign keys). A human actor resolves to `Principal.type = HUMAN` → `User`; a machine actor resolves to `Principal.type = SERVICE` → `ServicePrincipal`; a system event resolves to `Principal.type = SYSTEM` → `SystemPrincipal`.
 
 ## Design principles
 
