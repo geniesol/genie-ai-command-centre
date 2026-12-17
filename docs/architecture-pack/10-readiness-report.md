@@ -26,33 +26,37 @@ The Phase 1 command requires explicit Architecture Pack approval in the reposito
 |---|---|
 | `00-INDEX.md` | Pack index, source-of-truth hierarchy, review record |
 | `01-consistency-review.md` | 18 missing specs (M1–M18), 10 conflicts/ambiguities (C1–C10), readiness assessment |
-| `02-schema-design.md` | Database entity relationships + physical Prisma schema |
+| `02-schema-design.md` | Database entity relationships + physical Prisma schema design (references canonical `schema.prisma`) |
+| `schema.prisma` | Canonical, machine-validatable Prisma schema (validated PASS with `prisma validate` 5.22.0) |
 | `03-api-specification.md` | Detailed `/api/v1` API contracts (OpenAPI-style) |
 | `04-module-boundaries.md` | Module boundaries, project folder structure, runtime services |
 | `05-agent-tool-permission-model.md` | Agent roles, tool broker validation, sandbox model, permission matrix |
 | `06-provider-integration-contracts.md` | LiteLLM + native client adapter contracts, cost ledger model, revalidation |
 | `07-environment-definition.md` | Dev/staging/prod environment definition, IaC, env vars |
 | `08-test-strategy.md` | Test layers, negative tests, security suite, reliability tests, release blockers |
-| `09-owner-decisions.md` | Decisions D1–D18 requiring owner approval |
+| `09-owner-decisions.md` | Decisions D1–D18 (and D3b) requiring owner approval |
+| `10-readiness-report.md` | Phase 0 readiness report and gate status |
+| `11-independent-reviewer-checklist.md` | Independent reviewer checklist (to be completed by a reviewer other than the author) |
 | `docs/architecture/ADR-010.md` | Proposed resolutions D13–D18 to accepted ADRs (no silent changes) |
 
 ## Outstanding architectural decisions requiring owner approval
 
-From `09-owner-decisions.md` — all D1–D18 remain **Pending** (not approved). A recommended default is not an approved decision.
+From `09-owner-decisions.md` — all decisions remain **Pending** (not approved). A recommended default is not an approved decision.
 
 | # | Decision | Classification | Latest phase |
 |---|---|---|---|
 | D1 | Final authorised user count | Must be decided before Phase 1 | Phase 1 |
 | D2 | Initial deployment scope | Must be decided before Phase 1 | Phase 1 |
-| D3 | Data retention period by classification | Requires external/legal verification | Phase 1 |
+| D3 | Data classification and handling rules | Must be decided before real data is stored | Phase 1 |
+| D3b | Legally applicable retention periods | Requires external/legal verification | Phase 2 (before production use) |
 | D4 | Exact API provider budget | Must be decided before Phase 1 | Phase 1 |
 | D5 | Maximum concurrent agent tasks | Can defer to later phase | Phase 2 |
 | D6 | Native coding client placement | Requires provider verification | Phase 2 |
-| D7 | First pilot GitHub repositories | Must be decided before Phase 1 | Phase 1 |
+| D7 | First pilot GitHub repositories | Can defer to later phase | Phase 2 |
 | D8 | AWS cost ceiling and availability level | Can defer to later phase | Phase 2 |
 | D9 | External collaborator access | Must be decided before Phase 1 | Phase 1 |
 | D10 | Commercial multi-tenancy | Can defer to later phase | Phase 2 |
-| D11 | n8n event boundary | Must be decided before Phase 1 | Phase 1 |
+| D11 | n8n event boundary | Can defer to later phase | Phase 2 |
 | D12 | Native client deployment environments | Requires provider verification | Phase 2 |
 | D13 | LangGraph vs PostgreSQL authority | Must be decided before Phase 1 | Phase 1 |
 | D14 | Budget enforcement point | Must be decided before Phase 1 | Phase 1 |
@@ -61,7 +65,7 @@ From `09-owner-decisions.md` — all D1–D18 remain **Pending** (not approved).
 | D17 | Artifact immutability enforcement | Must be decided before Phase 1 | Phase 1 |
 | D18 | Cost ledger model | Must be decided before Phase 1 | Phase 1 |
 
-Minimum set required to safely authorise Phase 1: D1, D2, D4, D7, D9, D11, D13–D18.
+Minimum set required to safely authorise Phase 1: D1, D2, D4, D9, D13–D18. Decision D3 must be decided before real data is stored; D3b requires external/legal verification before production use. D7 and D11 may be deferred to Phase 2 since they are not needed for the Phase 1 foundation scope (identity, projects, tasks, audit).
 
 ## M1–M18 completion status (per `01-consistency-review.md`)
 

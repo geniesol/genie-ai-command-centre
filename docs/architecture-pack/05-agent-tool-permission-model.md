@@ -41,6 +41,14 @@
 | Coding Agent | Executes GitHub PR changes | isolated runner (read/write scoped repo files) |
 | Release Assistant | Prepares release artifacts | PR creation (approval-gated), not deployment |
 
+### Authorised service principal (secret.read)
+
+| Service principal | Purpose | Permitted operations | Approval required | Audit required | Credential lifecycle |
+|---|---|---|---|---|---|
+| Secret Rotation Service | Rotates provider credentials and secrets in AWS Secrets Manager | `secret.read` (to rotate), `secret.write` (to store rotated value) | Rotation-gated human approval (Owner/Administrator) | Every read/write recorded as `ToolInvocation` with `status` and `evidenceRef` | Credentials rotated on suspected exposure and on schedule; no long-lived service principal credentials stored in plaintext |
+
+The service principal is a distinct machine identity (dedicated IAM role or Cognito service-agent user), not a human role and not an agent role. It holds `secret.read` exclusively; no human role and no agent role holds `secret.read`. It is not granted `approval.decide`, `deployment.trigger`, or any project-scoped tool.
+
 ## Canonical tool list
 
 Each tool below is evaluated against the permission matrix.
@@ -89,7 +97,7 @@ Each tool below is evaluated against the permission matrix.
 | notification.send | ✓ | ✓ | ✓ | — | — | — |
 | deployment.trigger | ✓ | — | — | — | — | — |
 | deployment.rollback | ✓ | — | — | — | — | — |
-| secret.read | ✓ (A) | — | — | — | — | — |
+| secret.read | — | — | — | — | — | — |
 
 ## Canonical permission matrix (agent roles × tools)
 
@@ -123,7 +131,7 @@ Each tool below is evaluated against the permission matrix.
 
 ## Contradiction resolution (secret.read)
 
-The earlier draft had `secret.read` permitted to Owner in one table but prohibited to all human roles in another. The canonical rule: `secret.read` is **not a human tool**. It is permitted only to a designated **service identity** (e.g. the secret rotation service or the native agent runner's ephemeral credential provider) under rotation-gated human approval. It is not granted to Owner, Administrator, or any human role in the canonical matrix, and no agent holds it by default.
+Resolved: `secret.read` is **not a human tool** and is not granted to any human role or any agent role. It is held exclusively by the **Secret Rotation Service** principal (a distinct machine identity) under rotation-gated human approval. Both the human matrix and the agent matrix now show `secret.read` as `—` (not permitted), and the service principal definition above states its identity, permitted operations, approval requirement, audit requirement, and credential lifecycle. The matrices, API authorisation rules, and negative tests all agree: no human or agent can read secrets.
 
 ## Tool broker validation checklist
 

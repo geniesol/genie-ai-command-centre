@@ -14,7 +14,8 @@ This pack does not implement application code. Per the handoff and ADR-001 throu
 |---|---|---|
 | 00 | `00-INDEX.md` | Pack index and review record |
 | 01 | `01-consistency-review.md` | Missing specifications, conflicts, ambiguities found across the 15 baseline documents (includes M1–M18 status table) |
-| 02 | `02-schema-design.md` | Database entity relationships and physical Prisma schema design (Prisma-validated PASS) |
+| 02 | `02-schema-design.md` | Database entity relationships and physical Prisma schema design (references canonical `schema.prisma`) |
+| schema | `schema.prisma` | Canonical, machine-validatable Prisma schema (validated PASS with `prisma validate` 5.22.0) |
 | 03 | `03-api-specification.md` | Detailed API contracts (OpenAPI-style) under `/api/v1` |
 | 04 | `04-module-boundaries.md` | Module boundaries, project folder structure, runtime layout |
 | 05 | `05-agent-tool-permission-model.md` | Agent execution model and tool broker permission model |

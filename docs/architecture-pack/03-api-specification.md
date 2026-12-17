@@ -26,17 +26,39 @@ All timestamps are ISO-8601 UTC. Decimal monetary values are strings to avoid fl
 
 ### Cognito token validation (server-side)
 
-Every request validates the bearer access token against Amazon Cognito:
+Every request validates the bearer access token against Amazon Cognito, per the official AWS documentation
+(https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-tokens-verifying-a-jwt.html
+and
+https://docs.aws.amazon.com/cognito/latest/developerguide/amazon-cognito-user-pools-using-the-access-token.html):
 
-1. **Signature:** verify the JWT signature using the Cognito user pool JWKS endpoint (`https://cognito-idp.{region}.amazonaws.com/{userPoolId}/.well-known/jwks.json`), matching the `kid` in the JWT header.
+1. **Signature:** verify the JWT signature using the Cognito user pool JWKS endpoint
+   (`https://cognito-idp.{region}.amazonaws.com/{userPoolId}/.well-known/jwks.json`), matching the `kid`
+   in the JWT header.
 2. **Issuer (`iss`):** must equal `https://cognito-idp.{region}.amazonaws.com/{userPoolId}`.
-3. **Audience (`aud`):** must equal the app client ID that issued the token.
-4. **Token use (`token_use`):** must equal `access` for API authorisation. ID tokens (`token_use = "id"`) are rejected for API calls.
-5. **Expiry (`exp`):** token must not be expired.
-6. **Subject (`sub`):** maps to `User.cognitoSub` and establishes the authenticated identity.
-7. **Clock tolerance:** allow small skew for `exp`/`iat` validation.
+3. **Token use (`token_use`):** must equal `access` for API authorisation. ID tokens (`token_use = "id"`)
+   are rejected for API calls.
+4. **Audience (`aud`):** required **only** when resource-server (custom scope) binding is configured. In the
+   standard non-resource-bound user-pool app-client configuration, `aud` is not set and must **not** be required
+   to equal the app client ID. When a resource server is configured, `aud` (or the custom scope audience) must
+   match the expected resource-server identifier.
+5. **Client ID (`client_id`):** matches the app client ID that issued the token, where present in the token.
+6. **Expiry (`exp`):** token must not be expired.
+7. **Subject (`sub`):** maps to `User.cognitoSub` and establishes the authenticated identity.
+8. **Clock tolerance:** allow small skew for `exp`/`iat` validation.
+9. **Revocation / session invalidation:** on sign-out, password change, or suspected compromise, the Cognito
+   user pool invalidates the session; the API treats a revoked token as a 401 via signature/JWKS and expiry
+   validation (revoked tokens fail signature or are short-lived). The service does not maintain its own
+   session store for access tokens.
 
-The service extracts `sub` and looks up the local `User` record; role and project authorisation are then enforced server-side from `UserRole`, `ProjectMember`, and the permission model (`05-agent-tool-permission-model.md`). Frontend may not decide authorisation by hiding buttons.
+Required scopes and authorisation claims: the access token's `scope` claim (when scopes are requested) is
+checked against the scopes required by the route; missing required scope → 403. Role and project
+authorisation are then enforced server-side from `UserRole`, `ProjectMember`, and the permission model
+(`05-agent-tool-permission-model.md`). Frontend may not decide authorisation by hiding buttons.
+
+Intended API authentication library: a standard JWT-verification library compatible with the Node.js/Fastify
+backend (e.g. `fastify-jwt` with a custom JWKS issuer verifier, or `@aws-sdk/client-cognito-identity-provider`
+for Cognito operations). The library must verify the JWT signature against the JWKS endpoint and expose the
+claims (`sub`, `token_use`, `exp`, `client_id`, `scope`) for the checks above.
 
 
 ### Common error object
@@ -693,16 +715,17 @@ No failure or timeout state transitions directly to APPROVED. Only an explicitly
 | QUEUED → RUNNING | Workflow worker | Agent assigned; router model selected; budget reserved |
 | RUNNING → REVIEW_PENDING | Maker | Immutable artifact created with content hash; version recorded |
 | REVIEW_PENDING → EVIDENCE_PENDING | Checker | Review verdict PASS or CONDITIONAL with evidence adequate; findings reference requirements/files/tests |
-| REVIEW_PENDING → DECISION_PENDING | Checker | Review verdict ESCALATE (material disagreement → ESCALATED) or FAIL (→ REJECTED) |
+| REVIEW_PENDING → REJECTED | Checker | Review verdict FAIL; rejection reason recorded; artifact not approved |
+| REVIEW_PENDING → ESCALATED | Checker | Review verdict ESCALATE (material disagreement); escalation reason recorded |
 | EVIDENCE_PENDING → DECISION_PENDING | Evidence engine | All mandatory deterministic checks passed; evidence references recorded |
-| DECISION_PENDING → APPROVED | Authorised human approver | Approval bound to artifact hash, action, target, scope, risk, expiry; policy version recorded |
-| DECISION_PENDING → REJECTED | Authorised human / checker | Rejection reason recorded; artifact not approved |
-| DECISION_PENDING → ESCALATED | Arbitrator / human | Escalation reason recorded |
-| APPROVED → IMPLEMENTATION_PENDING | System / release assistant | Valid unexpired approval exists; artifact hash unchanged |
-| IMPLEMENTATION_PENDING → COMPLETE | Release assistant / system | GitHub PR merged; CI checks pass; artifact marked implemented |
-| REJECTED → DRAFT | Task creator (revise) | New artifact version required; previous rejection findings addressed |
-| ESCALATED → APPROVED | Arbitrator / owner | Arbitration decision recorded; approval bound to artifact |
-| ESCALATED → REJECTED | Arbitrator / owner | Rejection reason recorded |
+| DECISION_PENDING → APPROVED | Authorised human approver (Owner/Administrator) only | Approval bound to artifact hash, action, target, scope, risk, expiry; policy version recorded. An agent Arbitrator may recommend but may not exercise `approval.decide`. |
+| DECISION_PENDING → ESCALATED | Authorised human approver or agent Arbitrator | Escalation reason recorded. Arbitrator recommendation is not a decision. |
+| APPROVAL expiry → REVIEW_PENDING / DECISION_PENDING | System | Approver did not act before `expiresAt`; approval transitions to revoked/invalid; `WorkflowEvent` and `AuditEvent` recorded; no implicit approval on timeout. |
+| APPROVED → IMPLEMENTATION_PENDING | System / release assistant | Valid unexpired approval exists; artifact hash unchanged. |
+| IMPLEMENTATION_PENDING → COMPLETE | Release assistant / system | GitHub PR merged; CI checks pass; artifact marked implemented. |
+| REJECTED → DRAFT | Task creator (revise) | New artifact version required; previous rejection findings addressed. |
+| ESCALATED → APPROVED | Authorised human approver (Owner/Administrator) only | Arbitration decision recorded; approval bound to artifact. Agent Arbitrator may recommend but may not exercise `approval.decide`. |
+| ESCALATED → REJECTED | Authorised human approver (Owner/Administrator) only | Rejection reason recorded. |
 | BUDGET_BLOCKED → READY | Administrator (budget adjusted) | Budget cap raised; reservation re-checked |
 | BUDGET_BLOCKED → DRAFT | Task creator (revise) | Task re-scoped within lower budget |
 | PROVIDER_BLOCKED → QUEUED | System (provider recovered) | Provider health check passes; route re-enabled |
@@ -750,12 +773,14 @@ stateDiagram-v2
     RUNNING --> FAILED : execution failure
     RUNNING --> CANCELLED : cancel
     REVIEW_PENDING --> EVIDENCE_PENDING : verdict PASS (checker)
-    REVIEW_PENDING --> DECISION_PENDING : verdict ESCALATE (checker)
+    REVIEW_PENDING --> ESCALATED : verdict ESCALATE (checker)
     REVIEW_PENDING --> REJECTED : verdict FAIL (checker)
     EVIDENCE_PENDING --> DECISION_PENDING : checks passed (evidence)
     DECISION_PENDING --> APPROVED : human approval
     DECISION_PENDING --> REJECTED : human rejection
-    DECISION_PENDING --> ESCALATED : escalate (arbitrator)
+    DECISION_PENDING --> ESCALATED : escalate (arbitrator recommends)
+    APPROVED --> REVIEW_PENDING : approval expired
+    DECISION_PENDING --> REVIEW_PENDING : approval expired
     APPROVED --> IMPLEMENTATION_PENDING : approval valid
     IMPLEMENTATION_PENDING --> COMPLETE : PR merged + CI pass
     IMPLEMENTATION_PENDING --> CANCELLED : cancel
