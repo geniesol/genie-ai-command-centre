@@ -141,7 +141,7 @@ tool_definitions 1:N tool_invocations
 | S3 | `UserRole.role` → `Role.userRoles` inverse present | Verified consistent via explicit `UserRoles`/`RoleUserRoles` relation names |
 | S4 | `User.agentAssignments` inverse present but `AgentAssignment.agent` relation missing | Removed `User.agentAssignments`; agents are now `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` |
 | S5 | `Project.budgets` / `Provider.budgets` inverses missing on `Budget` | Added `project` and `provider` optional relations to `Budget` |
-| S6 | `AuditEvent.actorId` nullable FK to `User` | Replaced with mandatory `AuditEvent.principalId` FK → `Principal` plus immutable `principalType` `PrincipalType` snapshot at event time |
+| S6 | `AuditEvent.actorId` nullable FK to `User` | Replaced with mandatory `AuditEvent.principalId` → `Principal` plus immutable `principalType` `PrincipalType` snapshot at event time |
 | S7 | `UsageRecord` missing `task`/`provider`/`model` relations | Added `task`, `provider`, `model` optional relations to `UsageRecord`; added indexes |
 | S8 | `WorkflowEvent` missing index on `actorId` | `WorkflowEvent.principalId` is a mandatory FK to `Principal`; indexed |
 | S9 | `BudgetReservation` missing index on `taskId` | Added `@@index([taskId])` |
