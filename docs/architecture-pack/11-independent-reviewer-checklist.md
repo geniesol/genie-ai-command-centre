@@ -30,15 +30,15 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] Agents are `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` (not `User`).
 - [ ] `Budget` has `project` and `provider` relations back to `Project`/`Provider`.
 - [ ] `AuditEvent.principalId` is a mandatory foreign key to `Principal` (not nullable, no anonymous actors).
-- [ ] `AuditEvent.principalType` ∈ {HUMAN, SERVICE, SYSTEM} and matches `Principal.type`.
-- [ ] `WorkflowEvent.principalType` uses `PrincipalType` enum (immutable snapshot matching `Principal.type`).
+- [ ] `AuditEvent.principalType` uses `PrincipalType` enum (immutable snapshot matching `Principal.type`).
+- [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`; `WorkflowEvent.principalType` uses `PrincipalType` enum (immutable snapshot matching `Principal.type`).
 - [ ] Both `AuditEvent.principalType` and `WorkflowEvent.principalType` are populated from the registered `Principal.type` at event creation and validated to match.
-- [ ] Principal subtype exclusivity enforced at migration/database level: a Principal references exactly one of User, ServicePrincipal, or SystemPrincipal determined by Principal.type.
-- [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`; `WorkflowEvent.principalType` is an immutable snapshot matching `Principal.type`.
-- [ ] Principal subtype exclusivity enforced at migration/database level: a Principal references exactly one of User, ServicePrincipal, or SystemPrincipal determined by Principal.type.
+- [ ] Principal subtype exclusivity enforced at migration/database level: exactly one matching subtype row per Principal across User, ServicePrincipal, SystemPrincipal determined by Principal.type; zero subtype rows rejected; more than one rejected.
 - [ ] Principal.type is immutable after creation; changing it would invalidate audit identity history.
 - [ ] Service-principal status AND principal status both checked before authorising machine operations (revoked/suspended rejected).
 - [ ] Historical audit events remain valid and attributable even after the referenced principal is revoked or suspended.
+- [ ] Append-only enforcement for AuditEvent and WorkflowEvent: INSERT validated against principal reference and principalType snapshot; UPDATE and DELETE rejected; TRUNCATE prevented for normal application role.
+- [ ] Foreign-key enforcement on `principalId` plus trigger-based validation of `principalType` match; cross-table CHECK constraints not used.
 - [ ] `UsageRecord` has `task`, `provider`, `model` optional relations.
 - [ ] Every project-owned record carries `project_id` or inherits scope through a parent; project-isolation strategy is defensible.
 - [ ] Audit/usage/outbox/side-effect ledger models are append-only (no `updatedAt`).

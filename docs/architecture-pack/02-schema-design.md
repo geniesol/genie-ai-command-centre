@@ -40,14 +40,16 @@ Prisma schema language cannot express cross-table CHECK constraints (e.g. "if ty
 - `users`, `service_principals`, `system_principals` — exactly-one-subtype-per-principal and no dual subtype.
 
 **Trigger logic (deferred, evaluated at COMMIT):**
-1. On INSERT/UPDATE of `principals.type`: reject if the new type does not match the existing subtype row (if any); reject if type is immutable (OLD.type IS NOT NULL AND OLD.type <> NEW.type).
-2. On INSERT/UPDATE/DELETE of `users`, `service_principals`, `system_principals`:
-   - Verify the referenced `principals.id` exists and its `type` matches the subtype table (users→HUMAN, service_principals→SERVICE, system_principals→SYSTEM).
-   - Verify exactly one row per principal id across the three subtype tables combined (no principal referenced by two subtype tables).
-   - On DELETE of a subtype row, allow only if no `AuditEvent` or `WorkflowEvent` references the principal (historical audit preservation), OR cascade-protect via RESTRICT.
-3. On INSERT/UPDATE of `audit_events` and `workflow_events`: verify `principal_id` references an existing `principals.id` and `principal_type` equals `principals.type` at event time.
-4. On UPDATE of `principals.type`: reject the update (immutable identity type).
-5. All checks run as DEFERRABLE INITIALLY DEFERRED triggers so multi-row transactions within a single unit of work are validated at COMMIT, not per-row.
+
+1. **On INSERT of `principals`**: require exactly one matching subtype row in `users`, `service_principals`, or `system_principals` whose `principal_id` matches `principals.id` and whose type column corresponds to `principals.type`. Zero subtype rows must fail; more than one must fail.
+2. **On UPDATE of `principals.type`**: reject the update — principal type is immutable after creation (OLD.type IS NOT NULL AND OLD.type <> NEW.type must fail).
+3. **On INSERT/UPDATE of `users`, `service_principals`, `system_principals`**:
+   - Verify the referenced `principal_id` exists in `principals` and that `principals.type` matches the subtype table (users→HUMAN, service_principals→SERVICE, system_principals→SYSTEM).
+   - Verify exactly one row per `principal_id` across the three subtype tables combined — no principal referenced by two subtype tables (no dual typing).
+4. **On DELETE of any row from `users`, `service_principals`, `system_principals`**: reject unless no `AuditEvent` or `WorkflowEvent` references that `principal_id` (historical audit preservation); otherwise RESTRICT.
+5. **On INSERT/UPDATE of `audit_events` and `workflow_events`**: verify `principal_id` references an existing `principals.id` and `principal_type` equals `principals.type` at event time.
+
+**Concurrency control:** All checks run as PostgreSQL `DEFERRABLE INITIALLY DEFERRED` triggers, evaluated at transaction COMMIT. This allows a `Principal` row and its subtype row to be created in the same transaction while still guaranteeing exclusivity at commit time; concurrent transactions creating conflicting subtype assignments for the same principal are serialized by row-level locks on the `principals` row and will fail at commit if they produce an invalid state.
 
 **Transaction validation:** A transaction is validated at COMMIT time. If any trigger raises an exception, the entire transaction is rolled back. This guarantees that a principal never exists without exactly one matching subtype, never has a dual subtype, never has a mismatched type, and never has its type changed after creation.
 
@@ -70,9 +72,9 @@ Referential integrity is enforced by Prisma relations (foreign keys). A human ac
 ## Entity relationship diagram (textual)
 
 ```
-principals 1:N users (human)
-principals 1:N service_principals (machine)
-principals 1:N system_principals (system)
+principals 1:1 users (human)
+principals 1:1 service_principals (machine)
+principals 1:1 system_principals (system)
 principals 1:N audit_events (actor)
 
 users 1:N user_roles N:1 roles
@@ -139,7 +141,7 @@ tool_definitions 1:N tool_invocations
 | S3 | `UserRole.role` → `Role.userRoles` inverse present | Verified consistent via explicit `UserRoles`/`RoleUserRoles` relation names |
 | S4 | `User.agentAssignments` inverse present but `AgentAssignment.agent` relation missing | Removed `User.agentAssignments`; agents are now `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` |
 | S5 | `Project.budgets` / `Provider.budgets` inverses missing on `Budget` | Added `project` and `provider` optional relations to `Budget` |
-| S6 | `AuditEvent.actorId` required a `User` but `actorType` allowed service_agent/model/system | Replaced with mandatory `AuditEvent.principalId` → `Principal`; `actorType` ∈ {HUMAN, SERVICE, SYSTEM} |
+| S6 | `AuditEvent.actorId` nullable FK to `User` | Replaced with mandatory `AuditEvent.principalId` FK → `Principal` plus immutable `principalType` `PrincipalType` snapshot at event time |
 | S7 | `UsageRecord` missing `task`/`provider`/`model` relations | Added `task`, `provider`, `model` optional relations to `UsageRecord`; added indexes |
 | S8 | `WorkflowEvent` missing index on `actorId` | `WorkflowEvent.principalId` is a mandatory FK to `Principal`; indexed |
 | S9 | `BudgetReservation` missing index on `taskId` | Added `@@index([taskId])` |
@@ -147,17 +149,18 @@ tool_definitions 1:N tool_invocations
 | S11 | `ProjectMember.role` missing explicit inverse on `Role` | Added `projectMembers ProjectMember[] @relation("ProjectMemberRoles")` to `Role` |
 | S12 | `enum Role` name collided with `model Role` | Removed `enum Role`; role values stored in `Role.name` |
 | S13 | `WorkflowRun.state` free-form `String`; workflow `PAUSED`/`RESUMED` states do not belong in `TaskState` enum | Kept `TaskState` enum as task lifecycle states only; workflow states in `WorkflowRun.state` |
-| S14 | No first-class principal registry; nullable polymorphic `actorId` | Added `Principal`, `ServicePrincipal`, `SystemPrincipal` models with mandatory FK references from `AuditEvent`, `WorkflowEvent`, `AgentAssignment` |
+| S14 | No first-class principal registry; nullable polymorphic `actorId` | Added `Principal`, `ServicePrincipal`, `SystemPrincipal` models with mandatory `principalId` FK and `principalType` `PrincipalType` snapshot from `AuditEvent`, `WorkflowEvent`, `AgentAssignment` |
 
 ## Validation result
 
 | Item | Result |
 |---|---|
-| Validation command | `DATABASE_URL="postgresql://user:pass@localhost:5432/db?schema=public" npx --yes prisma@5 validate --schema docs/architecture-pack/schema.prisma` |
+| Validation command | `DATABASE_URL="postgresql://user:pass@localhost:5432/db?schema=public" npx --yes prisma@5.22.0 validate --schema docs/architecture-pack/schema.prisma` |
 | Prisma version | 5.22.0 |
 | Exact file validated | `docs/architecture-pack/schema.prisma` (committed to this branch) |
 | Result | **PASS** — "The schema is valid 🚀" |
-| Limitations | Validation is against schema syntax/relations only, not a live database, so runtime cardinality and RLS policies are not exercised. `prisma format` requires the schema in the default `prisma/` location and was not run against this docs-located file. |
+| Formatting command | `npx --yes prisma@5.22.0 format --schema docs/architecture-pack/schema.prisma` → formatted (alignment only, no logic change) |
+| Limitations | Validation is against schema syntax and relations only, not a live database, so runtime cardinality, trigger correctness, and RLS policies are not exercised. Trigger behaviour is specified separately for Phase 1 migration implementation. |
 
 ## Migration and indexing notes
 
@@ -165,9 +168,9 @@ tool_definitions 1:N tool_invocations
 - Subsequent migrations are additive only; no destructive column drops without an ADR.
 - Row-level security (RLS) policies on PostgreSQL are recommended as a defense-in-depth layer for `project_id` isolation; service-layer enforcement is required.
 - Soft-delete filter: every read query must add `deletedAt IS NULL` (applied via Prisma middleware or repository layer).
-- `AuditEvent`, `WorkflowEvent`, `UsageRecord`, `BillingRecord`, `SideEffectLedger` have no `updatedAt` and are never updated after insert.
+- `AuditEvent`, `WorkflowEvent`, `UsageRecord`, `BillingRecord`, `SideEffectLedger` have no `updatedAt` and are append-only after INSERT: INSERT is allowed only after validating the principal reference and event-time principalType snapshot; UPDATE and DELETE are rejected for all roles; TRUNCATE is prevented for the normal application database role (a privileged administrative exception may be documented separately with its own audit controls).
 - Logical pointers (`Artifact.currentVersionId`, `ArtifactVersion.supersededById`) are intentionally not Prisma relations to avoid self-referential complexity; they are maintained by application logic and validated by content hash.
-- A migration-level CHECK constraint should require `AuditEvent.principalId` to reference an existing `Principal` row and `AuditEvent.principalType` to match `Principal.type`; Prisma schema language does not express cross-table CHECK constraints directly.
+- `AuditEvent.principalId` is enforced as a foreign key to `principals.id` (principal existence). A migration-level deferred trigger validates that `AuditEvent.principalType` matches the registered `Principal.type` at event time; Prisma schema language does not express cross-table constraints directly.
 
 ## Resolved consistency items
 
