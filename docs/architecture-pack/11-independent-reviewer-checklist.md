@@ -30,7 +30,10 @@ The independent reviewer must verify the Architecture Pack is technically consis
 - [ ] Agents are `ServicePrincipal` → `AgentAssignment.servicePrincipalId` → `ServicePrincipal` (not `User`).
 - [ ] `Budget` has `project` and `provider` relations back to `Project`/`Provider`.
 - [ ] `AuditEvent.principalId` is a mandatory foreign key to `Principal` (not nullable, no anonymous actors).
-- [ ] `AuditEvent.actorType` ∈ {HUMAN, SERVICE, SYSTEM} and matches `Principal.type`.
+- [ ] `AuditEvent.principalType` ∈ {HUMAN, SERVICE, SYSTEM} and matches `Principal.type`.
+- [ ] `WorkflowEvent.principalType` uses `PrincipalType` enum (immutable snapshot matching `Principal.type`).
+- [ ] Both `AuditEvent.principalType` and `WorkflowEvent.principalType` are populated from the registered `Principal.type` at event creation and validated to match.
+- [ ] Principal subtype exclusivity enforced at migration/database level: a Principal references exactly one of User, ServicePrincipal, or SystemPrincipal determined by Principal.type.
 - [ ] `WorkflowEvent.principalId` is a mandatory foreign key to `Principal`; `WorkflowEvent.principalType` is an immutable snapshot matching `Principal.type`.
 - [ ] Principal subtype exclusivity enforced at migration/database level: a Principal references exactly one of User, ServicePrincipal, or SystemPrincipal determined by Principal.type.
 - [ ] Principal.type is immutable after creation; changing it would invalidate audit identity history.

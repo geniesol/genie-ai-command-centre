@@ -406,15 +406,15 @@ model WorkflowRun {
 }
 
 model WorkflowEvent {
-  id            String   @id @default(uuid())
+  id            String        @id @default(uuid())
   runId         String
   eventType     String
   principalId   String // mandatory registered principal reference for attributable actions
-  principalType String // Immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
+  principalType PrincipalType // immutable snapshot of Principal.type (HUMAN/SERVICE/SYSTEM) at event time
   target        String?
   outcome       String
   evidenceRef   String?
-  timestamp     DateTime @default(now())
+  timestamp     DateTime      @default(now())
   correlationId String
 
   run       WorkflowRun @relation(fields: [runId], references: [id])

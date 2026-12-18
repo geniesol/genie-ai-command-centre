@@ -72,6 +72,7 @@ Referential integrity is enforced by Prisma relations (foreign keys). A human ac
 ```
 principals 1:N users (human)
 principals 1:N service_principals (machine)
+principals 1:N system_principals (system)
 principals 1:N audit_events (actor)
 
 users 1:N user_roles N:1 roles
@@ -146,7 +147,7 @@ tool_definitions 1:N tool_invocations
 | S11 | `ProjectMember.role` missing explicit inverse on `Role` | Added `projectMembers ProjectMember[] @relation("ProjectMemberRoles")` to `Role` |
 | S12 | `enum Role` name collided with `model Role` | Removed `enum Role`; role values stored in `Role.name` |
 | S13 | `WorkflowRun.state` free-form `String`; workflow `PAUSED`/`RESUMED` states do not belong in `TaskState` enum | Kept `TaskState` enum as task lifecycle states only; workflow states in `WorkflowRun.state` |
-| S14 | No first-class principal registry; nullable polymorphic `actorId` | Added `Principal`, `ServicePrincipal` models with mandatory FK references from `AuditEvent`, `WorkflowEvent`, `AgentAssignment` |
+| S14 | No first-class principal registry; nullable polymorphic `actorId` | Added `Principal`, `ServicePrincipal`, `SystemPrincipal` models with mandatory FK references from `AuditEvent`, `WorkflowEvent`, `AgentAssignment` |
 
 ## Validation result
 
@@ -160,13 +161,13 @@ tool_definitions 1:N tool_invocations
 
 ## Migration and indexing notes
 
-- Initial migration `20260101000000_initial_schema` creates all tables above, including `principals`, `users`, and `service_principals`.
+- Initial migration `20260101000000_initial_schema` creates all tables above, including `principals`, `users`, `service_principals`, and `system_principals`.
 - Subsequent migrations are additive only; no destructive column drops without an ADR.
 - Row-level security (RLS) policies on PostgreSQL are recommended as a defense-in-depth layer for `project_id` isolation; service-layer enforcement is required.
 - Soft-delete filter: every read query must add `deletedAt IS NULL` (applied via Prisma middleware or repository layer).
 - `AuditEvent`, `WorkflowEvent`, `UsageRecord`, `BillingRecord`, `SideEffectLedger` have no `updatedAt` and are never updated after insert.
 - Logical pointers (`Artifact.currentVersionId`, `ArtifactVersion.supersededById`) are intentionally not Prisma relations to avoid self-referential complexity; they are maintained by application logic and validated by content hash.
-- A migration-level CHECK constraint should require `AuditEvent.principalId` to reference a non-revoked principal and `AuditEvent.actorType` to match `Principal.type`; Prisma schema language does not express cross-table CHECK constraints directly.
+- A migration-level CHECK constraint should require `AuditEvent.principalId` to reference an existing `Principal` row and `AuditEvent.principalType` to match `Principal.type`; Prisma schema language does not express cross-table CHECK constraints directly.
 
 ## Resolved consistency items
 
