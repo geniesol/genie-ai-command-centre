@@ -2442,14 +2442,6 @@ components:
         completedAt:
           type: string
 
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: Cognito user pool access token (token_use = "access")
-
-components:
   schemas:
     User:
       type: object
