@@ -1,0 +1,2682 @@
+openapi: 3.1.0
+info:
+  title: Genie AI Command Centre API
+  version: 1.0.0
+  description: |
+    Genie AI Command Centre API - governed, multi-model AI workspace for project
+    management, AI workflows, independent verification, software-development
+    execution and cost control.
+  contact:
+    name: Genie Solutions
+    email: owner@geniesol.com
+  license:
+    name: Proprietary
+    url: https://geniesol.com/license
+
+servers:
+  - url: https://api.gacc.geniesol.com/api/v1
+    description: Production
+  - url: https://api-staging.gacc.geniesol.com/api/v1
+    description: Staging
+  - url: http://localhost:3000/api/v1
+    description: Development
+
+tags:
+  - name: projects
+    description: Project management operations
+  - name: tasks
+    description: Task management operations
+  - name: artifacts
+    description: Artifact management operations
+  - name: reviews
+    description: Review operations
+  - name: test-runs
+    description: Test run operations
+  - name: approvals
+    description: Approval operations
+  - name: models
+    description: Model and provider operations
+  - name: workflow
+    description: Workflow operations
+  - name: budgets
+    description: Budget and cost operations
+  - name: admin
+    description: Administrative operations
+  - name: health
+    description: Health check operations
+
+security:
+  - bearerAuth: []
+
+paths:
+
+  /projects:
+    get:
+      tags: [projects]
+      summary: List projects
+      description: Returns only projects where the caller is a member (or Owner/Administrator globally).
+      operationId: listProjects
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Status'
+        - $ref: '#/components/parameters/Classification'
+      responses:
+        '200':
+          description: Paginated list of Project objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Project'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [projects]
+      summary: Create project
+      description: Create a new project.
+      operationId: createProject
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectCreateRequest'
+      responses:
+        '201':
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /projects/{projectId}:
+    get:
+      tags: [projects]
+      summary: Get project
+      description: Get a project by ID. Returns 404 if not found or not authorised.
+      operationId: getProject
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Project object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [projects]
+      summary: Update project
+      description: Update a project. ownerId and slug are immutable after create.
+      operationId: updateProject
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectUpdateRequest'
+      responses:
+        '200':
+          description: Updated Project object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /projects/{projectId}/members:
+    post:
+      tags: [projects]
+      summary: Add project member
+      operationId: addProjectMember
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectMemberCreateRequest'
+      responses:
+        '201':
+          description: ProjectMember created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [projects]
+      summary: List project members
+      operationId: listProjectMembers
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of ProjectMember objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProjectMember'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /projects/{projectId}/repositories:
+    post:
+      tags: [projects]
+      summary: Link authorised repository
+      operationId: linkRepository
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepositoryCreateRequest'
+      responses:
+        '201':
+          description: Repository created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Repository'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /projects/{projectId}/tasks:
+    get:
+      tags: [tasks]
+      summary: List project tasks
+      operationId: listProjectTasks
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/State'
+        - $ref: '#/components/parameters/RiskClass'
+        - $ref: '#/components/parameters/CreatorId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Task objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Task'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [tasks]
+      summary: Create task
+      operationId: createTask
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskCreateRequest'
+      responses:
+        '201':
+          description: Task created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tasks/{taskId}:
+    get:
+      tags: [tasks]
+      summary: Get task
+      operationId: getTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Task object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [tasks]
+      summary: Update task
+      description: Update a task. Cannot update after RUNNING; state transitions only via execute/cancel/revise endpoints.
+      operationId: updateTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TaskUpdateRequest'
+      responses:
+        '200':
+          description: Updated Task object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tasks/{taskId}/execute:
+    post:
+      tags: [tasks]
+      summary: Queue task for execution
+      operationId: executeTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '202':
+          description: Task queued for execution
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  workflowRunId:
+                    type: string
+                  state:
+                    type: string
+                    enum: [QUEUED]
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tasks/{taskId}/cancel:
+    post:
+      tags: [tasks]
+      summary: Cancel task
+      operationId: cancelTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Task cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  state:
+                    type: string
+                    enum: [CANCELLED]
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tasks/{taskId}/revise:
+    post:
+      tags: [tasks]
+      summary: Revise task (return to DRAFT)
+      operationId: reviseTask
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Task revised
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  state:
+                    type: string
+                    enum: [DRAFT]
+                  correlationId:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /tasks/{taskId}/history:
+    get:
+      tags: [tasks]
+      summary: Get task history
+      operationId: getTaskHistory
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Ordered list of state transitions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkflowEvent'
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tasks/{taskId}/artifacts:
+    post:
+      tags: [artifacts]
+      summary: Create artifact
+      operationId: createArtifact
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ArtifactCreateRequest'
+      responses:
+        '201':
+          description: Artifact created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /artifacts/{artifactId}:
+    get:
+      tags: [artifacts]
+      summary: Get artifact metadata
+      operationId: getArtifact
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Artifact metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /artifacts/{artifactId}/versions:
+    get:
+      tags: [artifacts]
+      summary: List artifact versions
+      operationId: listArtifactVersions
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of ArtifactVersion objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArtifactVersion'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /artifacts/{artifactId}/versions/{versionId}/content:
+    get:
+      tags: [artifacts]
+      summary: Get artifact content
+      description: Returns a short-lived signed S3 URL (30-second expiry) or JSON { url, expiresAt }.
+      operationId: getArtifactContent
+      parameters:
+        - $ref: '#/components/parameters/ArtifactId'
+        - $ref: '#/components/parameters/ArtifactVersionId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '302':
+          description: Short-lived signed S3 URL redirect
+          headers:
+            Location:
+              description: Short-lived signed S3 URL
+              schema:
+                type: string
+        '200':
+          description: Signed URL JSON
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                  expiresAt:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tasks/{taskId}/reviews:
+    get:
+      tags: [reviews]
+      summary: List reviews
+      operationId: listReviews
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Review objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Review'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [reviews]
+      summary: Create review
+      operationId: createReview
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewCreateRequest'
+      responses:
+        '201':
+          description: Review created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /reviews/{reviewId}:
+    get:
+      tags: [reviews]
+      summary: Get review
+      operationId: getReview
+      parameters:
+        - $ref: '#/components/parameters/ReviewId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Review object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /tasks/{taskId}/test-runs:
+    get:
+      tags: [test-runs]
+      summary: List test runs
+      operationId: listTestRuns
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of TestRun objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TestRun'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [test-runs]
+      summary: Create test run
+      operationId: createTestRun
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestRunCreateRequest'
+      responses:
+        '201':
+          description: Test run created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /test-runs/{testRunId}:
+    get:
+      tags: [test-runs]
+      summary: Get test run
+      operationId: getTestRun
+      parameters:
+        - $ref: '#/components/parameters/TestRunId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: TestRun object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /approvals/pending:
+    get:
+      tags: [approvals]
+      summary: List pending approvals
+      operationId: listPendingApprovals
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/RiskClass'
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Approval objects with decision PENDING
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Approval'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /approvals/{approvalId}/decision:
+    post:
+      tags: [approvals]
+      summary: Decide approval
+      operationId: decideApproval
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovalDecisionRequest'
+      responses:
+        '200':
+          description: Updated Approval object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /approvals/{approvalId}:
+    get:
+      tags: [approvals]
+      summary: Get approval
+      operationId: getApproval
+      parameters:
+        - $ref: '#/components/parameters/ApprovalId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Approval object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Approval'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /models:
+    get:
+      tags: [models]
+      summary: List models
+      operationId: listModels
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Model objects (approved models only)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Model'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /providers:
+    get:
+      tags: [models]
+      summary: List providers
+      operationId: listProviders
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Provider objects (no credentials)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Provider'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /routing/candidates:
+    get:
+      tags: [models]
+      summary: Candidate models for a task
+      operationId: listRoutingCandidates
+      parameters:
+        - $ref: '#/components/parameters/TaskId'
+        - $ref: '#/components/parameters/RiskClass'
+        - $ref: '#/components/parameters/DataClassification'
+        - $ref: '#/components/parameters/Capabilities'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: List of eligible models with routing reason and estimated cost
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ModelCandidate'
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}:
+    get:
+      tags: [workflow]
+      summary: Get workflow run
+      operationId: getWorkflowRun
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: WorkflowRun object
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowRun'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/events:
+    get:
+      tags: [workflow]
+      summary: List workflow events
+      operationId: listWorkflowEvents
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of WorkflowEvent objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkflowEvent'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/pause:
+    post:
+      tags: [workflow]
+      summary: Pause workflow
+      operationId: pauseWorkflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Workflow paused
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  state:
+                    type: string
+                    enum: [PAUSED]
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/resume:
+    post:
+      tags: [workflow]
+      summary: Resume workflow
+      operationId: resumeWorkflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Workflow resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  state:
+                    type: string
+                    enum: [RUNNING]
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /workflows/{workflowId}/cancel:
+    post:
+      tags: [workflow]
+      summary: Cancel workflow
+      operationId: cancelWorkflow
+      parameters:
+        - $ref: '#/components/parameters/WorkflowId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Workflow cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  state:
+                    type: string
+                    enum: [CANCELLED]
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /budgets:
+    get:
+      tags: [budgets]
+      summary: List budgets
+      operationId: listBudgets
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Paginated list of Budget objects
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Budget'
+                  page:
+                    type: integer
+                    minimum: 1
+                    default: 1
+                  pageSize:
+                    type: integer
+                    minimum: 1
+                    maximum: 100
+                    default: 20
+                  total:
+                    type: integer
+                  hasMore:
+                    type: boolean
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/budgets:
+    post:
+      tags: [admin]
+      summary: Create budget
+      operationId: createBudget
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetCreateRequest'
+      responses:
+        '201':
+          description: Budget created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Budget'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /costs/summary:
+    get:
+      tags: [budgets]
+      summary: Cost summary
+      operationId: getCostSummary
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Aggregated cost by ledger
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  fixedSubscriptionLedger:
+                    type: object
+                  nativeClientTelemetryLedger:
+                    type: object
+                  meteredApiUsageLedger:
+                    type: object
+                  actualProviderInvoices:
+                    type: object
+                  taskLevelAllocationLedger:
+                    type: object
+                  correlationId:
+                    type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /costs/projects/{projectId}:
+    get:
+      tags: [budgets]
+      summary: Project costs
+      operationId: getProjectCosts
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Project-level cost breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /costs/providers:
+    get:
+      tags: [budgets]
+      summary: Provider costs
+      operationId: getProviderCosts
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Provider-level cost breakdown
+          content:
+            application/json:
+              schema:
+                type: object
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/providers:
+    post:
+      tags: [admin]
+      summary: Register provider
+      operationId: registerProvider
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProviderRegisterRequest'
+      responses:
+        '201':
+          description: Provider registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Provider'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/models/{modelId}:
+    patch:
+      tags: [admin]
+      summary: Update model
+      operationId: updateModel
+      parameters:
+        - $ref: '#/components/parameters/ModelId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModelUpdateRequest'
+      responses:
+        '200':
+          description: Model updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Model'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/models/{modelId}/benchmark:
+    post:
+      tags: [admin]
+      summary: Record benchmark
+      operationId: recordBenchmark
+      parameters:
+        - $ref: '#/components/parameters/ModelId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BenchmarkRecordRequest'
+      responses:
+        '201':
+          description: Benchmark recorded
+          content:
+            application/json:
+              schema:
+                type: object
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /health:
+    get:
+      tags: [health]
+      summary: Overall health
+      operationId: getHealth
+      responses:
+        '200':
+          description: Overall health
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ok]
+        '503':
+          $ref: '#/components/responses/Internal'
+
+  /health/ready:
+    get:
+      tags: [health]
+      summary: Readiness
+      operationId: getReadiness
+      responses:
+        '200':
+          description: Readiness
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [ready]
+        '503':
+          $ref: '#/components/responses/Internal'
+
+  /health/live:
+    get:
+      tags: [health]
+      summary: Liveness
+      operationId: getLiveness
+      responses:
+        '200':
+          description: Liveness
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    enum: [alive]
+
+components:
+  schemas:
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+          nullable: true
+        ownerId:
+          type: string
+        classification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        status:
+          type: string
+          enum: [active, archived]
+        timeZone:
+          type: string
+        repositoryAllowlist:
+          type: array
+          items:
+            type: string
+        dataRetentionPolicy:
+          type: object
+          nullable: true
+        budgetPolicy:
+          type: object
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        archivedAt:
+          type: string
+          nullable: true
+
+    ProjectCreateRequest:
+      type: object
+      required:
+        - name
+        - slug
+        - ownerId
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        ownerId:
+          type: string
+        classification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+          default: INTERNAL
+        timeZone:
+          type: string
+          default: UTC
+        repositoryAllowlist:
+          type: array
+          items:
+            type: string
+        dataRetentionPolicy:
+          type: object
+        budgetPolicy:
+          type: object
+
+    ProjectUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        slug:
+          type: string
+          minLength: 1
+        description:
+          type: string
+        classification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        timeZone:
+          type: string
+        repositoryAllowlist:
+          type: array
+          items:
+            type: string
+        dataRetentionPolicy:
+          type: object
+        budgetPolicy:
+          type: object
+
+    ProjectMember:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        userId:
+          type: string
+        roleId:
+          type: string
+        joinedAt:
+          type: string
+
+    ProjectMemberCreateRequest:
+      type: object
+      required:
+        - userId
+        - roleId
+      properties:
+        userId:
+          type: string
+        roleId:
+          type: string
+
+    Repository:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        externalId:
+          type: string
+        fullName:
+          type: string
+        provider:
+          type: string
+        allowlistedOps:
+          type: array
+          items:
+            type: string
+        status:
+          type: string
+        installedAt:
+          type: string
+        createdAt:
+          type: string
+
+    RepositoryCreateRequest:
+      type: object
+      required:
+        - externalId
+        - fullName
+      properties:
+        externalId:
+          type: string
+        fullName:
+          type: string
+        provider:
+          type: string
+          default: github
+        allowlistedOps:
+          type: array
+          items:
+            type: string
+
+    Task:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        creatorId:
+          type: string
+        title:
+          type: string
+        objective:
+          type: string
+        description:
+          type: string
+          nullable: true
+        scope:
+          type: string
+          nullable: true
+        constraints:
+          type: string
+          nullable: true
+        acceptanceCriteria:
+          type: array
+          items:
+            type: object
+        riskClass:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        dataClassification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        preferredModelId:
+          type: string
+          nullable: true
+        budget:
+          type: string
+          nullable: true
+        budgetCurrency:
+          type: string
+        deadline:
+          type: string
+          nullable: true
+        linkedRepositoryId:
+          type: string
+          nullable: true
+        linkedArtifactId:
+          type: string
+          nullable: true
+        idempotencyKey:
+          type: string
+        state:
+          type: string
+          enum: [DRAFT, READY, QUEUED, RUNNING, REVIEW_PENDING, EVIDENCE_PENDING, DECISION_PENDING, APPROVED, REJECTED, ESCALATED, IMPLEMENTATION_PENDING, COMPLETE, FAILED, CANCELLED, TIMED_OUT, BUDGET_BLOCKED, PROVIDER_BLOCKED]
+        lastExecutedAt:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    TaskCreateRequest:
+      type: object
+      required:
+        - title
+        - objective
+        - idempotencyKey
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        objective:
+          type: string
+        description:
+          type: string
+        scope:
+          type: string
+        constraints:
+          type: string
+        acceptanceCriteria:
+          type: array
+          items:
+            type: object
+        riskClass:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+          default: MEDIUM
+        dataClassification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+          default: INTERNAL
+        preferredModelId:
+          type: string
+        budget:
+          type: string
+        budgetCurrency:
+          type: string
+          default: INR
+        deadline:
+          type: string
+        linkedRepositoryId:
+          type: string
+        idempotencyKey:
+          type: string
+
+    TaskUpdateRequest:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 300
+        objective:
+          type: string
+        description:
+          type: string
+        scope:
+          type: string
+        constraints:
+          type: string
+        acceptanceCriteria:
+          type: array
+          items:
+            type: object
+        riskClass:
+          type: string
+          enum: [LOW, MEDIUM, HIGH, CRITICAL]
+        dataClassification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        preferredModelId:
+          type: string
+        budget:
+          type: string
+        budgetCurrency:
+          type: string
+        deadline:
+          type: string
+        linkedRepositoryId:
+          type: string
+
+    Artifact:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        type:
+          type: string
+          enum: [CODE, DOCUMENT, ARCHITECTURE, REPORT, CONFIG]
+        currentVersionId:
+          type: string
+        contentHash:
+          type: string
+        classification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ArtifactCreateRequest:
+      type: object
+      required:
+        - type
+        - classification
+        - contentHash
+        - objectKey
+      properties:
+        type:
+          type: string
+          enum: [CODE, DOCUMENT, ARCHITECTURE, REPORT, CONFIG]
+        classification:
+          type: string
+          enum: [INTERNAL, CONFIDENTIAL, RESTRICTED]
+        contentHash:
+          type: string
+        objectKey:
+          type: string
+        sizeBytes:
+          type: integer
+        contentType:
+          type: string
+
+    ArtifactVersion:
+      type: object
+      properties:
+        id:
+          type: string
+        artifactId:
+          type: string
+        version:
+          type: integer
+        objectKey:
+          type: string
+        contentHash:
+          type: string
+        sizeBytes:
+          type: integer
+        contentType:
+          type: string
+        createdBy:
+          type: string
+        createdAt:
+          type: string
+        isCurrent:
+          type: boolean
+        supersededById:
+          type: string
+
+    Review:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        artifactId:
+          type: string
+        artifactVersionId:
+          type: string
+        reviewerId:
+          type: string
+        reviewerModel:
+          type: string
+        reviewerPromptVersion:
+          type: string
+        verdict:
+          type: string
+          enum: [PASS, FAIL, CONDITIONAL, ESCALATE]
+        findingsRef:
+          type: string
+        policyVersion:
+          type: string
+        evidenceAdequate:
+          type: boolean
+        createdAt:
+          type: string
+
+    ReviewCreateRequest:
+      type: object
+      required:
+        - artifactId
+        - artifactVersionId
+        - verdict
+        - findingsRef
+        - policyVersion
+        - evidenceAdequate
+      properties:
+        artifactId:
+          type: string
+        artifactVersionId:
+          type: string
+        verdict:
+          type: string
+          enum: [PASS, FAIL, CONDITIONAL, ESCALATE]
+        findingsRef:
+          type: string
+        policyVersion:
+          type: string
+        evidenceAdequate:
+          type: boolean
+
+    TestRun:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        artifactId:
+          type: string
+        artifactVersionId:
+          type: string
+        suite:
+          type: string
+        result:
+          type: string
+        evidenceRef:
+          type: string
+        startedAt:
+          type: string
+        completedAt:
+          type: string
+        createdAt:
+          type: string
+
+    TestRunCreateRequest:
+      type: object
+      required:
+        - artifactId
+        - artifactVersionId
+        - suite
+        - result
+        - evidenceRef
+      properties:
+        artifactId:
+          type: string
+        artifactVersionId:
+          type: string
+        suite:
+          type: string
+        result:
+          type: string
+        evidenceRef:
+          type: string
+
+    Approval:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        artifactId:
+          type: string
+        artifactVersionId:
+          type: string
+        artifactHash:
+          type: string
+        action:
+          type: string
+        target:
+          type: string
+        scope:
+          type: string
+        riskClass:
+          type: string
+        approverId:
+          type: string
+        decision:
+          type: string
+          enum: [PENDING, APPROVED, REVOKED]
+        comment:
+          type: string
+        expiresAt:
+          type: string
+        policyVersion:
+          type: string
+        decidedAt:
+          type: string
+        createdAt:
+          type: string
+
+    ApprovalDecisionRequest:
+      type: object
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          enum: [APPROVED, REVOKED]
+        comment:
+          type: string
+
+    Model:
+      type: object
+      properties:
+        id:
+          type: string
+        providerId:
+          type: string
+        modelIdentifier:
+          type: string
+        modelVersion:
+          type: string
+        alias:
+          type: string
+        capabilities:
+          type: object
+        contextWindow:
+          type: integer
+        inputPrice:
+          type: number
+        outputPrice:
+          type: number
+        priceCurrency:
+          type: string
+        priceEffectiveDate:
+          type: string
+        priceSource:
+          type: string
+        toolCalling:
+          type: boolean
+        structuredOutput:
+          type: boolean
+        vision:
+          type: boolean
+        availability:
+          type: string
+        deprecated:
+          type: boolean
+        dataClassificationEligible:
+          type: object
+        benchmarkScores:
+          type: object
+        status:
+          type: string
+
+    Provider:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        connectionType:
+          type: string
+          enum: [API, NATIVE_CLIENT]
+        status:
+          type: string
+        credentialRef:
+          type: string
+        rateLimit:
+          type: integer
+        concurrencyLimit:
+          type: integer
+        timeoutMs:
+          type: integer
+        retryPolicy:
+          type: object
+        spendLimit:
+          type: number
+        spendCurrency:
+          type: string
+        dataEligibility:
+          type: object
+        termsReviewDate:
+          type: string
+        documentationUrl:
+          type: string
+        healthCheckResult:
+          type: object
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ModelCandidate:
+      type: object
+      properties:
+        modelId:
+          type: string
+        modelIdentifier:
+          type: string
+        alias:
+          type: string
+        routingReason:
+          type: string
+        estimatedCost:
+          type: number
+
+    WorkflowRun:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        graphVersion:
+          type: string
+        state:
+          type: string
+        checkpointRef:
+          type: string
+        correlationId:
+          type: string
+        startedAt:
+          type: string
+        completedAt:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    WorkflowEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        runId:
+          type: string
+        eventType:
+          type: string
+        actorId:
+          type: string
+        principalType:
+          type: string
+          enum: [HUMAN, SERVICE, SYSTEM]
+        target:
+          type: string
+        outcome:
+          type: string
+        evidenceRef:
+          type: string
+        timestamp:
+          type: string
+        correlationId:
+          type: string
+
+    Budget:
+      type: object
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        providerId:
+          type: string
+        scope:
+          type: string
+        limit:
+          type: number
+        currency:
+          type: string
+        period:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    BudgetCreateRequest:
+      type: object
+      required:
+        - scope
+        - limit
+        - period
+      properties:
+        projectId:
+          type: string
+        providerId:
+          type: string
+        scope:
+          type: string
+        limit:
+          type: number
+        currency:
+          type: string
+          default: INR
+        period:
+          type: string
+
+    UsageRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        projectId:
+          type: string
+        providerId:
+          type: string
+        modelId:
+          type: string
+        workflowId:
+          type: string
+        agentId:
+          type: string
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        cachedTokens:
+          type: integer
+        providerReportedCost:
+          type: number
+        estimatedCost:
+          type: number
+        currency:
+          type: string
+        reconciliationStatus:
+          type: string
+        recordedAt:
+          type: string
+
+    BillingRecord:
+      type: object
+      properties:
+        id:
+          type: string
+        provider:
+          type: string
+        invoiceReference:
+          type: string
+        amount:
+          type: number
+        currency:
+          type: string
+        billingPeriodStart:
+          type: string
+        billingPeriodEnd:
+          type: string
+        receivedAt:
+          type: string
+        status:
+          type: string
+
+    BudgetReservation:
+      type: object
+      properties:
+        id:
+          type: string
+        budgetId:
+          type: string
+        taskId:
+          type: string
+        reserved:
+          type: number
+        currency:
+          type: string
+        createdAt:
+          type: string
+        releasedAt:
+          type: string
+
+    ToolDefinition:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        schemaVersion:
+          type: string
+        risk:
+          type: string
+        permissionPolicy:
+          type: object
+        allowlist:
+          type: object
+        status:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ToolInvocation:
+      type: object
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        toolId:
+          type: string
+        agentId:
+          type: string
+        requestHash:
+          type: string
+        resultRef:
+          type: string
+        status:
+          type: string
+        executedAt:
+          type: string
+
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+        taskId:
+          type: string
+        projectId:
+          type: string
+        recipientId:
+          type: string
+        channel:
+          type: string
+        template:
+          type: string
+        status:
+          type: string
+        sentAt:
+          type: string
+        createdAt:
+          type: string
+
+    OutboxEvent:
+      type: object
+      properties:
+        id:
+          type: string
+        aggregateType:
+          type: string
+        aggregateId:
+          type: string
+        eventType:
+          type: string
+        payload:
+          type: object
+        status:
+          type: string
+        publishedAt:
+          type: string
+        attempts:
+          type: integer
+        createdAt:
+          type: string
+
+    SideEffectLedger:
+      type: object
+      properties:
+        id:
+          type: string
+        idempotencyKey:
+          type: string
+        operation:
+          type: string
+        target:
+          type: string
+        status:
+          type: string
+        resultRef:
+          type: string
+        createdAt:
+          type: string
+        completedAt:
+          type: string
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+        principalId:
+          type: string
+        email:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        mfaEnabled:
+          type: boolean
+        cognitoSub:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+        deletedAt:
+          type: string
+
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        permissions:
+          type: object
+
+    UserRole:
+      type: object
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        roleId:
+          type: string
+        projectId:
+          type: string
+        grantedAt:
+          type: string
+        grantedBy:
+          type: string
+
+    ServicePrincipal:
+      type: object
+      properties:
+        id:
+          type: string
+        principalId:
+          type: string
+        serviceName:
+          type: string
+        identityProvider:
+          type: string
+        externalSubject:
+          type: string
+        environment:
+          type: string
+        status:
+          type: string
+        credentialRef:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ToolInvocation:
+      type: object
+      properties:
+        id:
+          type: string
+        sessionId:
+          type: string
+        toolId:
+          type: string
+        agentId:
+          type: string
+        requestHash:
+          type: string
+        resultRef:
+          type: string
+        status:
+          type: string
+        executedAt:
+          type: string
+
+    SideEffectLedger:
+      type: object
+      properties:
+        id:
+          type: string
+        idempotencyKey:
+          type: string
+        operation:
+          type: string
+        target:
+          type: string
+        status:
+          type: string
+        resultRef:
+          type: string
+        createdAt:
+          type: string
+        completedAt:
+          type: string
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Cognito user pool access token (token_use = "access")
+
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+    ArtifactId:
+      name: artifactId
+      in: path
+      required: true
+      schema:
+        type: string
+    ArtifactVersionId:
+      name: versionId
+      in: path
+      required: true
+      schema:
+        type: string
+    ReviewId:
+      name: reviewId
+      in: path
+      required: true
+      schema:
+        type: string
+    TestRunId:
+      name: testRunId
+      in: path
+      required: true
+      schema:
+        type: string
+    ApprovalId:
+      name: approvalId
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkflowId:
+      name: workflowId
+      in: path
+      required: true
+      schema:
+        type: string
+    ModelId:
+      name: modelId
+      in: path
+      required: true
+      schema:
+        type: string
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+    CorrelationId:
+      name: X-Correlation-ID
+      in: header
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Status:
+      name: status
+      in: query
+      schema:
+        type: string
+    Classification:
+      name: classification
+      in: query
+      schema:
+        type: string
+    RiskClass:
+      name: riskClass
+      in: query
+      schema:
+        type: string
+    CreatorId:
+      name: creatorId
+      in: query
+      schema:
+        type: string
+    ProviderId:
+      name: providerId
+      in: path
+      required: true
+      schema:
+        type: string
